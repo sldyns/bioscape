@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { BufferGeometry, Quaternion, Vector3 } from "three";
 
-// Only the cross sections of these five meshes may differ from ae697be.
-// Verify each chromatin center against the frozen path, and each TAD center
-// against the independent arc construction. Topology and appearance are frozen.
+// All five surfaces must follow their independent paths at full width.
+// Topology, materials and every unrelated field stay frozen.
 const widths = new Map([
   ["nucleosome-DNA-A", 0.038],
   ["nucleosome-DNA-B", 0.038],
@@ -12,7 +11,6 @@ const widths = new Map([
   ["TAD-DNA-B", 0.025],
 ]);
 const sides = 8;
-const point = (attr, i) => new Vector3().fromBufferAttribute(attr, i);
 
 function checkSurface(geometry, original, width, context, sample) {
   const { position, normal } = geometry.attributes;
@@ -25,13 +23,9 @@ function checkSurface(geometry, original, width, context, sample) {
   const rings = [];
   for (let i = 0; i < position.count; i += sides) {
     const center = new Vector3();
-    if (sample) sample(i / (position.count - sides), center);
-    else {
-      for (let j = 0; j < sides; j++) center.add(point(original, i + j));
-      center.divideScalar(sides);
-    }
-    const x = point(normal, i),
-      y = point(normal, i + 2);
+    sample(i / (position.count - sides), center);
+    const x = new Vector3().fromBufferAttribute(normal, i),
+      y = new Vector3().fromBufferAttribute(normal, i + 2);
     const t = new Vector3().crossVectors(x, y).normalize();
     rings.push({ center, x, y, t });
   }
@@ -59,9 +53,9 @@ function checkSurface(geometry, original, width, context, sample) {
         );
       axis.addScaledVector(delta.normalize(), neighbor === prev ? -1 : 1);
     }
-    // Reconstruct the tangent from historical Float32 centers. Verify the
+    // Reconstruct tangents from the analytical centerline. Verify the
     // shortest rotation independently of the implementation's reflections.
-    assert(axis.normalize().distanceTo(t) < 0.0005, context + " tangent " + i);
+    assert(axis.normalize().distanceTo(t) < 1e-6, context + " tangent " + i);
     if (prev)
       axis.copy(prev.x).applyQuaternion(q.setFromUnitVectors(prev.t, t));
     else axis.set(t.y, -t.x, 0).normalize();
@@ -71,7 +65,7 @@ function checkSurface(geometry, original, width, context, sample) {
       context,
     );
     assert(radius > 0, context);
-    if (sample) assert.equal(radius, width, context + " loop pinch");
+    assert.equal(radius, width, context + " loop pinch");
     for (let j = 0; j < sides; j++) {
       const angle = (j * Math.PI) / 4,
         k = i * sides + j;

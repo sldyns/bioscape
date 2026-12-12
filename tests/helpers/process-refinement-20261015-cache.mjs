@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Euler, Object3D, Quaternion, TorusGeometry } from "three";
 import { processCacheSnapshot } from "./process-cache-snapshot.mjs";
-import { strandSnapshot } from "./chromatin-strand-cache.mjs";
+import { accessArcChecks } from "./access-arc-cache.mjs";
 import { tadArcChecks } from "./tad-arc-cache.mjs";
 import { soluteSnapshot, checkSolutes } from "./osmotic-solute-cache.mjs";
 import { ringSnapshot, checkRingLabel } from "./division-ring-cache.mjs";
@@ -18,7 +18,7 @@ const changed = {
 };
 const movedLabels = {
   bacterialDivision: [2, 3, 5, 7, 8],
-  chromatinAccess: [1],
+  chromatinAccess: [1, 2, 3],
   tad: [2, 3, 4], // Positions checked against the analytic DNA path below.
   dnaRepair: [],
   osmoticBalance: [0],
@@ -325,6 +325,10 @@ export function createRefinementComparison(id, model, reference) {
           `${context}: root ${field}`,
         );
       assert.deepEqual(model.camera, reference.camera, `${context}: camera`);
+      const access =
+        id === "chromatinAccess"
+          ? accessArcChecks(model, reference, context, subtree)
+          : null;
       const tad =
         id === "tad"
           ? tadArcChecks(
@@ -393,8 +397,7 @@ export function createRefinementComparison(id, model, reference) {
             ? repairBaseSnapshot(o, old, model.group, context)
             : historicalUserDataSnapshot(o, old);
         if (tad) return tad(o, old, i);
-        if (id === "chromatinAccess")
-          return strandSnapshot(o, old, context, subtree);
+        if (access) return access(o, old, i);
         return subtree(o);
       }
       model.group.children.forEach((o, i) => {

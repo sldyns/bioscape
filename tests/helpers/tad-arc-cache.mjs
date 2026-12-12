@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { Quaternion, Vector3 } from "three";
 import {
   createTadArcReference,
-  assertTadPlates,
+  assertDuplexPlates,
 } from "./tad-arc-reference.mjs";
 import { strandSnapshot } from "./chromatin-strand-cache.mjs";
 
@@ -41,7 +41,8 @@ export function tadArcChecks(model, reference, context, subtree, siteSnapshot) {
         subtree,
         i === 0 ? arc.sampleA : arc.sampleB,
       );
-    if (i === 2) return assertTadPlates(o, old, arc, context);
+    if (i === 2)
+      return assertDuplexPlates(o, old, arc, context, 150, 0.025, 0.06);
     const fields = ["position"];
     if (i === 4 || i === 5) {
       const s = i === 4 ? 0.23 : 0.77;

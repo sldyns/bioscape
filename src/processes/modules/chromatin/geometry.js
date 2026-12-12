@@ -37,7 +37,6 @@ function tube(continuous, parent, material, count = 240, radius = 0.05) {
     n = new THREE.Vector3(),
     b = new THREE.Vector3();
   function update(sample) {
-    let limit = 1;
     if (continuous) {
       sample(0, p);
       sample(1 / count, next);
@@ -46,26 +45,15 @@ function tube(continuous, parent, material, count = 240, radius = 0.05) {
       if (!n.lengthSq()) n.set(0, 1, 0);
     }
     for (let i = 0; i <= count; i++) {
-      let scale = limit;
       if (continuous) {
         if (i < count) {
-          b.subVectors(next, p);
-          const length = b.length();
-          b.divideScalar(length || 1);
+          // The rounded paths have clearance for the full tube radius.
+          // Only transport its frame, never pinch the tube at a contact.
+          b.subVectors(next, p).normalize();
           if (i + 1 < count) {
             sample((i + 2) / count, ahead);
             following.subVectors(ahead, next).normalize().add(b).normalize();
           } else following.copy(b);
-          // Each ring must stay on its own side of its neighbor's plane.
-          // Its furthest projection onto that normal is r * sin(bend).
-          const cosine = tangent.dot(following);
-          const reach = radius * Math.sqrt(Math.max(0, 1 - cosine * cosine));
-          limit = 1;
-          if (reach > 0) {
-            const ratio = (0.999 * length) / reach;
-            scale = Math.min(scale, ratio * following.dot(b));
-            limit = Math.min(1, ratio * tangent.dot(b));
-          }
         }
       } else {
         const t = i / count;
@@ -78,7 +66,6 @@ function tube(continuous, parent, material, count = 240, radius = 0.05) {
         n.crossVectors(tangent, b).normalize();
       }
       b.crossVectors(tangent, n).normalize();
-      const width = radius * scale;
       for (let j = 0; j < sides; j++) {
         const c = cosines[j],
           s = sines[j];
@@ -92,9 +79,9 @@ function tube(continuous, parent, material, count = 240, radius = 0.05) {
           normals[k] = x;
           normals[k + 1] = y;
           normals[k + 2] = z;
-          positions[k] = p.x + x * width;
-          positions[k + 1] = p.y + y * width;
-          positions[k + 2] = p.z + z * width;
+          positions[k] = p.x + x * radius;
+          positions[k + 1] = p.y + y * radius;
+          positions[k + 2] = p.z + z * radius;
         } else {
           positions[k] = p.x + n.x * c + b.x * s;
           positions[k + 1] = p.y + n.y * c + b.y * s;
@@ -131,7 +118,13 @@ const UP = new THREE.Vector3(0, 1, 0);
 // normal on each seek. With binormal = tangent × normal, cos(theta)*normal +
 // sin(theta)*binormal gives positive (right-handed) twist along the centerline.
 // All arrays and scratch objects are owned by this construction, never a frame.
-export function rightHandedDuplex(centerline, radius, twist, count = 1600) {
+export function rightHandedDuplex(
+  centerline,
+  radius,
+  twist,
+  count = 1600,
+  bisect = false,
+) {
   // Only the transported frame is retained. Strand samples evaluate their own
   // centerline position, so a second array of centerline points was never read.
   const tangents = Array.from({ length: count + 1 }, () => new THREE.Vector3());
@@ -146,8 +139,20 @@ export function rightHandedDuplex(centerline, radius, twist, count = 1600) {
   function update() {
     for (let i = 0; i <= count; i++) {
       const s = i / count;
-      centerline(Math.max(0, s - 0.00001), before);
-      centerline(Math.min(1, s + 0.00001), after);
+      if (bisect) {
+        // Match the visible chords on both sides of a ring. Free linkers
+        // extend beyond the endpoints, so their one-sided direction is stable.
+        centerline(s, tangent);
+        centerline(s - 1 / count, before)
+          .sub(tangent)
+          .normalize();
+        centerline(s + 1 / count, after)
+          .sub(tangent)
+          .normalize();
+      } else {
+        centerline(Math.max(0, s - 0.00001), before);
+        centerline(Math.min(1, s + 0.00001), after);
+      }
       tangents[i].subVectors(after, before).normalize();
       if (i === 0) {
         reference.set(0, 0, Math.abs(tangents[i].z) < 0.9 ? 1 : 0);

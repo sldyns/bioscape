@@ -67,9 +67,15 @@ export function createTadArcReference(userData) {
   };
 }
 
-export function assertTadPlates(root, reference, arc, context) {
-  const count = 150,
-    size = 0.025;
+export function assertDuplexPlates(
+  root,
+  reference,
+  arc,
+  context,
+  count,
+  size,
+  halfWidth,
+) {
   assert.equal(root.name, "paired-sugar-phosphate-and-base-plates", context);
   assert.equal(root.children.length, 4, context);
   assert.equal(reference.children.length, 4, context);
@@ -145,7 +151,7 @@ export function assertTadPlates(root, reference, arc, context) {
       check(1, index, anchor.copy(point).addScaledVector(axis, 0.23));
       anchor.copy(point).addScaledVector(axis, 0.55);
       rotation.setFromUnitVectors(up, axis.normalize());
-      scale.set(size * 0.75, 0.06 * 0.7, size * 0.42);
+      scale.set(size * 0.75, halfWidth * 0.7, size * 0.42);
       check(2 + side, i, anchor);
     }
   }

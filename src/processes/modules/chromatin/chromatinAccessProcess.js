@@ -184,27 +184,37 @@ function create({ rootId = "cell" } = {}) {
     helixLength = Math.hypot(0.68, R * wrap),
     total = 7.2 - 0.68 + helixLength;
   const siteDistance = 3.6 - 0.7 - 0.34 + 0.82;
+  // Unroll the cylinder into (x, R·angle). A circular fillet is tangent
+  // to both the linker and the helix. Walk it by contour length, giving
+  // the small length saved at each corner back to the free linker end.
+  const bend = Math.atan2(R * wrap, 0.68),
+    radius = 0.15,
+    cut = radius * Math.tan(bend / 2),
+    start = cut - radius * bend;
   let center = -0.7;
   const centerline = (s, out) => {
-    const d = s * total,
-      left = center - 0.34 + 3.6;
-    if (d < left) return out.set(-3.6 + d, 0, R);
-    if (d < left + helixLength) {
-      const t = (d - left) / helixLength,
-        a = t * wrap;
-      return out.set(
-        center - 0.34 + 0.68 * t,
-        R * Math.sin(a),
-        R * Math.cos(a),
-      );
+    const d = s * total - (center - 0.34 + 3.6),
+      u = Math.min(d, helixLength - d);
+    let x, angle;
+    if (u < start) {
+      x = u - start - cut;
+      angle = 0;
+    } else if (u < cut) {
+      const arc = (u - start) / radius;
+      x = radius * Math.sin(arc) - cut;
+      angle = (radius / R) * (1 - Math.cos(arc));
+    } else {
+      x = (0.68 * u) / helixLength;
+      angle = (wrap * u) / helixLength;
     }
-    return out.set(
-      center + 0.34 + d - left - helixLength,
-      R * Math.sin(wrap),
-      R * Math.cos(wrap),
-    );
+    // The exit is the point reflection of the entrance on the unrolled sheet.
+    if (d > helixLength / 2) {
+      x = 0.68 - x;
+      angle = wrap - angle;
+    }
+    return out.set(center - 0.34 + x, R * Math.sin(angle), R * Math.cos(angle));
   };
-  const duplex = rightHandedDuplex(centerline, 0.068, total * 15);
+  const duplex = rightHandedDuplex(centerline, 0.068, total * 15, 400, true);
   const { sampleA, sampleB } = duplex;
   strands[0].mesh.name = "nucleosome-DNA-A";
   strands[1].mesh.name = "nucleosome-DNA-B";
@@ -246,7 +256,8 @@ function create({ rootId = "cell" } = {}) {
       : 0;
     // Only the nucleosome center deforms this DNA; factor poses still advance.
     if (center !== geometryCenter) {
-      duplex.update();
+      // Construction already transported the initial frame.
+      if (geometryCenter !== undefined) duplex.update();
       strands[0].update(sampleA);
       strands[1].update(sampleB);
       site.update(siteSample);
