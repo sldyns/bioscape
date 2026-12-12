@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
 import { createFramingDistanceCache } from "../src/scene/framingDistanceCache.js";
-import { explodedFitDistance } from "../src/scene/viewFraming.js";
+import {
+  boxFitDistance,
+  explodedFitDistance,
+} from "../src/scene/viewFraming.js";
 
 function fixture() {
   const parts = [
@@ -161,4 +164,50 @@ test("a failed fit is retried and does not poison the previous state", () => {
   fail = false;
   assert.equal(cache.get(state), 90.123456789);
   assert.equal(calls, 4);
+});
+
+test("perspective support matches every corner for oblique, panned and exploded views", () => {
+  const box = new THREE.Box3(
+    new THREE.Vector3(-1.7, -3, -0.3),
+    new THREE.Vector3(2, 1.8, 2.1),
+  );
+  const offset = new THREE.Vector3(-0.85, 0.3, 1.3);
+  for (const angle of [0, -1.4, 0.55, Math.PI]) {
+    const rotation = new THREE.Matrix4().makeRotationFromEuler(
+      new THREE.Euler(angle * 0.6, angle, -angle * 2),
+    );
+    const axes = [0, 1, 2].map((i) =>
+      new THREE.Vector3().setFromMatrixColumn(rotation, i),
+    );
+    for (const amount of [-1, 0, 0.6, 1])
+      for (const aspect of [0.46, 1, 1.8]) {
+        const ky = 1.09 / Math.tan(Math.PI / 10),
+          kx = ky / aspect;
+        let expected = -Infinity;
+        for (const x of [box.min.x, box.max.x])
+          for (const y of [box.min.y, box.max.y])
+            for (const z of [box.min.z, box.max.z]) {
+              const v = new THREE.Vector3(x, y, z).addScaledVector(
+                offset,
+                amount,
+              );
+              expected = Math.max(
+                expected,
+                v.dot(axes[2]) +
+                  Math.max(
+                    Math.abs(v.dot(axes[0])) * kx,
+                    Math.abs(v.dot(axes[1])) * ky,
+                  ),
+              );
+            }
+        const actual = boxFitDistance(box, offset, amount, axes, kx, ky);
+        assert.ok(Math.abs(expected - actual) < 1e-12);
+        if (angle === 0)
+          assert.equal(
+            actual,
+            boxFitDistance(box, offset, amount, null, kx, ky),
+          );
+      }
+  }
+  assert.equal(boxFitDistance(new THREE.Box3(), offset, 0, null, 1, 1), 0);
 });

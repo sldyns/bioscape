@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import * as THREE from "three";
+import { cutSphere } from "./anatomy.js";
 import fermentation from "./yeastFermentationProcess.js";
 import sporulation from "./yeastSporulationProcess.js";
 
@@ -181,3 +182,27 @@ function displayedMembraneDistance(mesh, position) {
 console.log(
   "Sporulation membrane leader meets displayed triangles across the viewing cut",
 );
+
+// A viewing cut is a single planar opening. Test the rendered vertices,
+// including both ends of the UV seam, without relying on a segment count.
+{
+  const cut = cutSphere();
+  const p = cut.attributes.position;
+  const rim = [];
+  for (const i of new Set(cut.index.array)) {
+    assert(p.getZ(i) < 0.320001, "a triangle crosses the cut plane");
+    if (Math.abs(p.getZ(i) - 0.32) < 1e-6) {
+      assert(Math.abs(Math.hypot(p.getX(i), p.getY(i), p.getZ(i)) - 1) < 1e-6);
+      rim.push(Math.atan2(p.getY(i), p.getX(i)));
+    }
+  }
+  assert(rim.length > 0);
+  rim.sort((a, b) => a - b);
+  rim.push(rim[0] + 2 * Math.PI);
+  for (let i = 1; i < rim.length; i++)
+    assert(
+      1 - Math.cos((rim[i] - rim[i - 1]) / 2) < 0.009,
+      "gap beyond the thinnest lip",
+    );
+  cut.dispose();
+}

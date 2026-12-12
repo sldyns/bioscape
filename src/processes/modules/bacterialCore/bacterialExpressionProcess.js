@@ -111,6 +111,7 @@ const process = {
       riboB = k.material("#9ab39a"),
       pepMat = k.material("#d7aa70");
     const segmentCount = 98,
+      rungStep = 3,
       strands = [[], []],
       rungs = [];
     const v0 = new THREE.Vector3(),
@@ -130,8 +131,8 @@ const process = {
         strands[s].push(
           k.segment([0, 0, 0], [1, 0, 0], 0.047, s ? dnaB : dnaA),
         );
-    for (let i = 0; i < segmentCount; i += 3)
-      rungs.push({ i, mesh: k.segment([0, 0, 0], [1, 0, 0], 0.024, base) });
+    for (let i = 0; i < segmentCount; i += rungStep)
+      rungs.push(k.segment([0, 0, 0], [1, 0, 0], 0.024, base));
     strands.forEach((strand, side) =>
       strand.forEach((mesh, i) => {
         mesh.name = `DNA-strand-${side}-${i}`;
@@ -338,37 +339,27 @@ const process = {
     // Unwind phase locally while opening a strictly positive radial separation;
     // Cartesian interpolation toward fixed ±Y would let opposite phases cancel.
     const dnaFrame = (x, px, opening) => {
-      const bubble = opening * Math.exp(-(((x - px) / 0.47) ** 4));
+      const bubble = opening * Math.exp(-(((x - px) / 0.47) ** 4)),
+        angle = (x + 4) * 3.8 - (x - px) * 3.8 * bubble;
       return {
-        angle: (x + 4) * 3.8 - (x - px) * 3.8 * bubble,
+        x,
+        bubble,
         radius: 0.2 + 0.15 * bubble,
+        cos: Math.cos(angle),
+        sin: Math.sin(angle),
       };
     };
-    const dnaPoint = (x, strand, px, opening) => {
-      const { angle, radius } = dnaFrame(x, px, opening),
-        sign = strand ? -1 : 1;
-      return [
-        x,
-        0.95 + sign * radius * Math.cos(angle),
-        sign * radius * Math.sin(angle),
-      ];
-    };
-    let currentOpening = 0;
-    const hybridPoint = (t, px) => {
-      const x = px - 0.24 * t,
-        { angle, radius } = dnaFrame(x, px, currentOpening);
-      // The RNA follows the same template frame, just inward of strand 0.
-      return [
-        x,
-        0.95 + (radius - 0.11) * Math.cos(angle),
-        (radius - 0.11) * Math.sin(angle),
-      ];
+    const radialPoint = ({ x, cos, sin }, r) => [x, 0.95 + r * cos, r * sin];
+    const hybridOffset = 0.11;
+    const hybridPoint = (t, px, opening) => {
+      const frame = dnaFrame(px - 0.24 * t, px, opening);
+      return radialPoint(frame, frame.radius - hybridOffset);
     };
     // Parameter 0 is the growing 3′ end; parameter 1 is the free 5′ end.
-    const rnaPoint = (t, px, length) => {
-      if (t <= 0.1) return hybridPoint(t / 0.1, px);
+    const rnaPoint = (t, px, length, opening) => {
+      if (t <= 0.1) return hybridPoint(t / 0.1, px, opening);
       if (t < 0.22) {
-        const a = hybridPoint(1, px),
+        const a = hybridPoint(1, px, opening),
           f = (t - 0.1) / 0.12;
         return a.map((v, j) => v + ([px - 0.24, 0.69, 0.2][j] - v) * f);
       }
@@ -394,91 +385,87 @@ const process = {
         0.95 + (1 - dock) * 1.45 + (available ? 0 : 0.45),
         0.07,
       );
+      const release = ease(p, 0.46, 0.62);
       sigma.visible = available;
       sigma.position.set(
-        polymerase.position.x - 0.24 - ease(p, 0.46, 0.62) * 0.65,
-        polymerase.position.y + 0.52 + ease(p, 0.46, 0.62) * 0.62,
+        polymerase.position.x - 0.24 - release * 0.65,
+        polymerase.position.y + 0.52 + release * 0.62,
         0.28,
       );
-      sigma.scale.setScalar(1 - 0.25 * ease(p, 0.46, 0.62));
+      sigma.scale.setScalar(1 - 0.25 * release);
       const opening = initiation;
-      currentOpening = opening;
-      activeSite.position.set(...hybridPoint(0, px)).sub(polymerase.position);
+      const active = hybridPoint(0, px, opening);
+      activeSite.position.set(...active).sub(polymerase.position);
       clampJaw.rotation.z = -0.3 * (1 - initiation);
       // The DNA frame depends only on polymerase X and bubble opening.
       // Docking, translation, labels and progress continue updating below.
       if (px !== dnaPolymeraseX || opening !== dnaOpening) {
         for (let i = 0; i < 80; i++) {
-          const x = -4.25 + (i / 79) * 8.5,
-            aa = dnaPoint(x, 0, px, opening),
-            bb = dnaPoint(x, 1, px, opening),
-            mid = aa.map((v, j) => (v + bb[j]) * 0.5);
+          const frame = dnaFrame(-4.25 + (i / 79) * 8.5, px, opening);
+          // Preserve the closed half-rung length and retract to the hybrid
+          // as the strands separate, instead of stretching through the RNA.
+          const reach = 0.164 + (hybridOffset - 0.164) * frame.bubble;
           for (let strand = 0; strand < 2; strand++) {
-            const point = strand ? bb : aa;
+            const sign = strand ? -1 : 1;
+            const point = radialPoint(frame, sign * frame.radius);
             phosphate.point(i * 2 + strand, point, 0.052);
-            const end = point.map((v, j) => v + (mid[j] - v) * 0.82);
+            const end = radialPoint(frame, sign * (frame.radius - reach));
             baseHalves[strand].line(i, point, end, 0.031);
           }
         }
         phosphate.flush();
         baseHalves.forEach((v) => v.flush());
-        for (let s = 0; s < 2; s++)
-          for (let i = 0; i < segmentCount; i++) {
-            const a = dnaPoint(
-                -4.25 + (i * 8.5) / segmentCount,
-                s,
-                px,
-                opening,
-              ),
-              z = dnaPoint(
-                -4.25 + ((i + 1) * 8.5) / segmentCount,
-                s,
-                px,
-                opening,
-              );
-            setSegment(strands[s][i], ...a, ...z, 0.047);
+        let prevA, prevB;
+        for (let i = 0; i <= segmentCount; i++) {
+          const frame = dnaFrame(-4.25 + (i * 8.5) / segmentCount, px, opening),
+            a = radialPoint(frame, frame.radius),
+            b = radialPoint(frame, -frame.radius);
+          if (i) {
+            setSegment(strands[0][i - 1], ...prevA, ...a, 0.047);
+            setSegment(strands[1][i - 1], ...prevB, ...b, 0.047);
           }
-        for (const item of rungs) {
-          const x = -4.25 + (item.i * 8.5) / segmentCount,
-            a = dnaPoint(x, 0, px, opening),
-            z = dnaPoint(x, 1, px, opening);
-          item.mesh.visible =
-            opening * Math.exp(-(((x - px) / 0.47) ** 4)) < 0.3;
-          setSegment(item.mesh, ...a, ...z, 0.024);
+          if (i < segmentCount && i % rungStep === 0) {
+            const rung = rungs[i / rungStep];
+            rung.visible = frame.bubble < 0.3;
+            setSegment(rung, ...a, ...b, 0.024);
+          }
+          prevA = a;
+          prevB = b;
         }
         dnaPolymeraseX = px;
         dnaOpening = opening;
       }
       const length = 0.15 + 2.65 * ease(p, 0.33, 0.82),
-        transcript = available && p > 0.33;
+        transcript = available && p > 0.33,
+        emergence = ease(p, 0.33, 0.38);
+      let previous = active;
       for (let i = 0; i < rna.length; i++) {
         rna[i].visible = transcript;
-        const a = rnaPoint(i / 70, px, length),
-          z = rnaPoint((i + 1) / 70, px, length);
-        setSegment(rna[i], ...a, ...z, 0.043);
-        rna[i].scale.x *= ease(p, 0.33, 0.38);
-        rna[i].scale.z *= ease(p, 0.33, 0.38);
+        const next = rnaPoint((i + 1) / rna.length, px, length, opening);
+        setSegment(rna[i], ...previous, ...next, 0.043 * emergence);
+        previous = next;
       }
       for (let i = 0; i < hybridPairs.length; i++) {
-        const t = i / (hybridPairs.length - 1);
+        const t = i / (hybridPairs.length - 1),
+          frame = dnaFrame(px - 0.24 * t, px, opening);
         hybridPairs[i].visible = transcript;
         setSegment(
           hybridPairs[i],
-          ...hybridPoint(t, px),
-          ...dnaPoint(px - 0.24 * t, 0, px, opening),
+          ...radialPoint(frame, frame.radius - hybridOffset),
+          ...radialPoint(frame, frame.radius),
           0.018,
         );
       }
       rnaBases.mesh.visible = transcript;
       for (let i = 0; i < 70; i++) {
-        const point = rnaPoint(i / 69, px, length);
-        rnaBases.point(i, point, 0.051 * ease(p, 0.33, 0.38));
+        const point = rnaPoint(i / 69, px, length, opening);
+        rnaBases.point(i, point, 0.051 * emergence);
       }
       rnaBases.flush();
       const load = available ? ease(p, 0.57, 0.68) : 0,
         travel = ease(p, 0.68, 1),
         riboT = 0.84 - 0.37 * travel,
-        rp = rnaPoint(riboT, px, length);
+        rp = rnaPoint(riboT, px, length, opening);
       ribosome.visible = available && p > 0.56;
       ribosome.position.set(rp[0], rp[1] - 0.06 - (1 - load) * 0.7, 0.23);
       small.position.y = 0.18 + (1 - load) * 0.75;

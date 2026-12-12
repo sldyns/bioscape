@@ -174,8 +174,8 @@ export function instanceWriter() {
       o.updateMatrix();
       mesh.setMatrixAt(i, o.matrix);
     },
-    finish(mesh) {
-      mesh.instanceMatrix.needsUpdate = true;
+    finish(mesh, transformsChanged = true) {
+      if (transformsChanged) mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingBox();
       mesh.computeBoundingSphere();
     },
@@ -222,24 +222,22 @@ export function flexibleLink(k, parent, name, material) {
 
 // A label position is a leader endpoint. Choose an actual triangle-surface
 // point once, then follow its object/instance transform without frame allocations.
-export function bindSurfaceLabel(label, mesh, hint, instanceIndex = null) {
+export function bindSurfaceLabel(label, mesh, hint, initialIndex = null) {
   const query = new THREE.Vector3(...hint),
     surface = new THREE.Vector3(),
     candidate = new THREE.Vector3(),
     triangle = new THREE.Triangle(),
     positions = mesh.geometry.attributes.position,
-    index = mesh.geometry.index;
+    index = mesh.geometry.index,
+    vertex = (i) => (index ? index.getX(i) : i);
   let closest = Infinity;
   for (let i = 0; i < (index ? index.count : positions.count); i += 3) {
-    for (const [point, offset] of [
-      [triangle.a, 0],
-      [triangle.b, 1],
-      [triangle.c, 2],
-    ])
-      point.fromBufferAttribute(
-        positions,
-        index ? index.getX(i + offset) : i + offset,
-      );
+    triangle.setFromAttributeAndIndices(
+      positions,
+      vertex(i),
+      vertex(i + 1),
+      vertex(i + 2),
+    );
     triangle.closestPointToPoint(query, candidate);
     const distance = query.distanceToSquared(candidate);
     if (distance < closest) {
@@ -250,7 +248,7 @@ export function bindSurfaceLabel(label, mesh, hint, instanceIndex = null) {
   const instance = new THREE.Matrix4(),
     world = new THREE.Matrix4(),
     anchor = new THREE.Vector3();
-  return () => {
+  return (instanceIndex = initialIndex) => {
     mesh.updateWorldMatrix(true, false);
     world.copy(mesh.matrixWorld);
     if (instanceIndex !== null) {

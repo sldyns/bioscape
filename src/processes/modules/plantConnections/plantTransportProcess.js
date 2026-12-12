@@ -215,15 +215,13 @@ function create() {
         0.021,
         3,
       );
-  const protons = [];
-  for (let i = 0; i < 1; i++) {
-    const h = ball([-1.75, -1.45, 0.27], 0.09, protonMat);
-    h.name = "tracked-pump-and-symport-proton";
-    protons.push(h);
-  }
+  const coupledH = ball([-1.75, -1.45, 0.27], 0.09, protonMat);
+  coupledH.name = "tracked-pump-and-symport-proton";
   const sugar = new THREE.Group();
   group.add(sugar);
   sugar.name = "tracked-sucrose";
+  // Align the two rings along the cleft so they clear both SUC2 bundles.
+  sugar.rotation.z = Math.PI / 2;
   // Ring-level cargo cartoon, not fitted atomic coordinates: sucrose contains
   // glucopyranose (six-membered) and fructofuranose (five-membered) joined by O.
   const glucoseRing = mesh(
@@ -263,7 +261,6 @@ function create() {
     oxygen,
     sugar,
   ).name = "sucrose-fructose-ring-oxygen";
-  const coupledH = protons[0];
   const atp = new THREE.Group();
   group.add(atp);
   atp.name = "single-cycle-ATP-to-ADP";
@@ -318,33 +315,33 @@ function create() {
     const pumping = active ? ease(p, 0.12, 0.41) : 0,
       uptake = active ? ease(p, 0.59, 0.87) : 0;
     const activation = active ? Math.sin(Math.PI * ease(p, 0.08, 0.35)) : 0;
-    gradientMaterial.opacity = active ? 0.08 * ease(p, 0.12, 0.41) : 0;
+    gradientMaterial.opacity = 0.08 * pumping;
     catalytic.rotation.z = activation * 0.16;
     hinge.position.y = -0.63 - activation * 0.12;
     atp.position.set(-3 + 0.93 * ease(p, 0.02, 0.14), -1.1, 0.62);
     atp.visible = active;
     const hydrolysis = active ? ease(p, 0.18, 0.34) : 0;
     phosphate[2].position.set(0.3 - 0.42 * hydrolysis, -0.5 * hydrolysis, 0);
-    for (let i = 0; i < protons.length; i++) {
-      const t = active ? ease(p, 0.12 + i * 0.018, 0.28 + i * 0.018) : 0;
-      const spread = 0;
-      protons[i].position.set(
-        -1.75 + (-1.7 + i * 0.42) * spread,
-        -1.45 + 2.65 * t,
-        0.27 + (i % 3) * 0.055,
-      );
-    }
-    const binding = ease(p, 0.43, 0.59);
+    // Separate the tracers in depth and release laterally only after passage.
+    const binding = ease(p, 0.43, 0.59),
+      release = active ? ease(p, 0.82, 0.87) : 0,
+      travel = 2.86 * uptake;
     sugar.position.set(
-      3.25 - 1.6 * binding + 0.62 * (active ? ease(p, 0.79, 0.87) : 0),
-      1.28 - 0.67 * binding - 2.19 * uptake,
-      0.55,
+      3.25 - 1.6 * binding + 0.62 * release,
+      1.28 - travel,
+      0.29,
     );
     if (active && p >= 0.43)
       coupledH.position.set(
-        -1.75 + 3.23 * binding - 0.26 * ease(p, 0.79, 0.87),
-        1.2 - 0.65 * binding - 2.05 * uptake,
-        0.27 + 0.31 * binding,
+        -1.75 + 3.35 * binding - 0.38 * release,
+        1.2 - 0.36 * binding - travel,
+        0.27 + 0.56 * binding,
+      );
+    else
+      coupledH.position.set(
+        -1.75,
+        -1.45 + (active ? 2.65 * ease(p, 0.12, 0.28) : 0),
+        0.27,
       );
     // Alternating access: the two bundles tilt; substrate does not cross bare lipid.
     lobes[0].rotation.z = 0.18 - 0.36 * uptake;

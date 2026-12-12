@@ -41,10 +41,9 @@ export function duplex(
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.frustumCulled = false;
   });
-  const pts = [
-    Array.from({ length: count * 2 + 1 }, () => new THREE.Vector3()),
-    Array.from({ length: count * 2 + 1 }, () => new THREE.Vector3()),
-  ];
+  // Each backbone segment only needs its previous endpoint.
+  const previous = [new THREE.Vector3(), new THREE.Vector3()],
+    point = new THREE.Vector3();
   function place(m, i, x, y, z, sx, sy, sz) {
     unit.position.set(x, y, z);
     unit.quaternion.identity();
@@ -56,13 +55,12 @@ export function duplex(
     d.subVectors(b, a);
     unit.position.copy(a).add(b).multiplyScalar(0.5);
     const length = d.length();
-    unit.quaternion.setFromUnitVectors(up, d.normalize());
+    unit.quaternion.setFromUnitVectors(up, d.divideScalar(length || 1));
     unit.scale.set(w, Math.max(length, 0.0001), depth);
     unit.updateMatrix();
     m.setMatrixAt(i, unit.matrix);
   }
-  const center = new THREE.Vector3(),
-    baseEnd = new THREE.Vector3();
+  const baseEnd = new THREE.Vector3();
   // Multiple elongating complexes each retain their own locally open duplex.
   // Maximum (not sum) keeps overlapping schematic bubbles bounded.
   function openingAt(x, centers, opening) {
@@ -85,7 +83,7 @@ export function duplex(
     // Downstream rotation represents schematic torsional relaxation, not a
     // clamped-end/torque simulation. Closing restores the original helix.
     let phase = 0,
-      previousSpread = openingAt(x0, bubbleX, opening);
+      previousSpread = 0;
     for (let i = 0; i <= count * 2; i++) {
       const x = x0 + ((x1 - x0) * i) / (count * 2),
         spread = openingAt(x, bubbleX, opening),
@@ -95,30 +93,33 @@ export function duplex(
       previousSpread = spread;
       for (let s = 0; s < 2; s++) {
         const sign = s ? -1 : 1;
-        pts[s][i].set(
+        point.set(
           x,
           y + sign * ry * Math.cos(phase),
           sign * rz * Math.sin(phase),
         );
+        if (i) segment(rails[s], i - 1, previous[s], point, 0.026);
+        previous[s].copy(point);
+        if (i % 2) continue;
+        const pair = i / 2;
+        place(phosphates[s], pair, x, point.y, point.z, 0.056, 0.056, 0.056);
+        place(
+          sugars[s],
+          pair,
+          x + 0.037,
+          point.y,
+          point.z,
+          0.052,
+          0.072,
+          0.061,
+        );
+        baseEnd
+          .set(x, y, 0)
+          .lerp(point, 0.1)
+          .lerp(point, spread * 0.72);
+        segment(bases[s], pair, point, baseEnd, 0.071, 0.026);
       }
     }
-    for (let s = 0; s < 2; s++)
-      for (let i = 0; i <= count; i++) {
-        const p = pts[s][i * 2];
-        place(phosphates[s], i, p.x, p.y, p.z, 0.056, 0.056, 0.056);
-        place(sugars[s], i, p.x + 0.037, p.y, p.z, 0.052, 0.072, 0.061);
-        center
-          .copy(pts[0][i * 2])
-          .add(pts[1][i * 2])
-          .multiplyScalar(0.5);
-        baseEnd.copy(center).lerp(p, 0.1);
-        const spread = openingAt(p.x, bubbleX, opening);
-        baseEnd.lerp(p, spread * 0.72);
-        segment(bases[s], i, p, baseEnd, 0.071, 0.026);
-      }
-    for (let s = 0; s < 2; s++)
-      for (let i = 0; i < count * 2; i++)
-        segment(rails[s], i, pts[s][i], pts[s][i + 1], 0.026);
     all.forEach((m) => {
       m.instanceMatrix.needsUpdate = true;
       m.computeBoundingSphere();

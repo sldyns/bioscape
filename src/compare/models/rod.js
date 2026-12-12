@@ -558,22 +558,25 @@ function inner(b, leaf = false) {
     sheet.computeVertexNormals();
     b.add(sheet, "#a38c99", id, "myoidGolgi", section);
   }
-  const angles = [0, 0.71, 1.61, 2.43, Math.PI, 4.1, 5.19];
+  // Keep the two sectioned organelles on the cut plane. The other five
+  // require clearance for both their elliptical cross sections and bends.
+  const angles = [0, 0.86, 1.615, 2.45, Math.PI, 4.1, 5.19];
   for (let j = 0; j < 7; j++) {
     const a = angles[j],
-      cy = 0.205 * Math.cos(a),
-      cz = 0.165 * Math.sin(a),
+      cy = 0.22 * Math.cos(a),
+      cz = 0.205 * Math.sin(a),
       x = -0.162 + 0.04 * Math.sin(j * 1.7),
       rx = 0.423 + 0.037 * Math.cos(j),
-      ry = 0.087 + 0.008 * Math.sin(j),
-      rz = 0.084 + 0.008 * Math.cos(j);
+      ry = 0.077 + 0.008 * Math.sin(j),
+      rz = 0.074 + 0.008 * Math.cos(j);
     const sample = j === 0 || j === 4,
       organelle = ellipsoidRows([x, cy, cz], rx, ry, rz, 22);
     if (!sample)
       for (const [i, row] of organelle.entries()) {
-        const u = i / (organelle.length - 1);
-        row[1] += 0.021 * Math.sin(Math.PI * u) * Math.sin(5.2 * u + j);
-        row[2] += 0.012 * Math.sin(Math.PI * u) * Math.cos(4.7 * u + j);
+        const u = i / (organelle.length - 1),
+          bend = Math.sin(Math.PI * u);
+        row[1] += 0.014 * bend * Math.sin(5.2 * u + j);
+        row[2] += 0.012 * bend * Math.cos(4.7 * u + j);
       }
     for (const front of [false, true]) {
       const flags = sample ? (front ? cap : {}) : cz > 0 ? cap : {};
@@ -587,12 +590,11 @@ function inner(b, leaf = false) {
     }
     if (!sample) continue;
     seam(b, organelle, "#d6a68c", id, 0.005);
-    // Profiles of inner-membrane folds in the one mitochondrion cut longitudinally.
+    // Use the local radius along each fold, including its distal return arm.
     for (let k = 0; k < 8; k++) {
-      const tx = -0.72 + k * 0.202,
-        rr = Math.sqrt(1 - tx * tx);
+      const tx = -0.72 + k * 0.202;
       const path = [
-        [0, 0.87, -0.25],
+        [0, 0.79, -0.25],
         [0.01, 0.67, -0.2],
         [0.02, 0.16, -0.13],
         [0.03, -0.26, -0.15],
@@ -600,11 +602,11 @@ function inner(b, leaf = false) {
         [0.054, -0.17, -0.23],
         [0.055, 0.28, -0.23],
         [0.055, 0.79, -0.26],
-      ].map(([dx, dy, dz]) => [
-        x + rx * tx + dx,
-        cy + ry * rr * dy,
-        cz + rz * rr * dz,
-      ]);
+      ].map(([dx, dy, dz]) => {
+        const u = tx + dx / rx,
+          rr = Math.sqrt(1 - u * u);
+        return [x + rx * u, cy + ry * rr * dy, cz + rz * rr * dz];
+      });
       b.add(tube(path, 0.006, 15), C.crista, id, "cristaProfiles", section);
     }
   }
@@ -845,14 +847,14 @@ export function buildRod(id = ROOT) {
         "ellipsoid",
         "椭球部内纵向排列的线粒体",
         "Longitudinal mitochondria of the ellipsoid",
-        [-0.12, 0.205, 0],
+        [-0.12, 0.22, 0],
         cutModes,
       ),
       mark(
         "crista",
         "线粒体嵴的剖面",
         "Crista profiles",
-        [-0.1, 0.23, -0.022],
+        [-0.102, 0.232, -0.011],
         cutModes,
       ),
       mark(

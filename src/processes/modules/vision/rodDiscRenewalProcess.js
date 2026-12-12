@@ -8,12 +8,20 @@ const retained = 11;
 const packetSize = 3;
 const starts = [0, 0.18, 0.36];
 
-// A longitudinal profile swept around the rod axis. Shared seam positions
-// keep both disc faces on the same hairpin rim; an arc can also stay open.
-function membraneSurface(k, parent, name, layers, materials, steps = 64) {
+// Full rings share vertices and normals across the seam. Partial arcs need
+// separate endpoints even when the fold has finished closing.
+function membraneSurface(
+  k,
+  parent,
+  name,
+  layers,
+  materials,
+  { steps = 64, open, notch } = {},
+) {
+  const columns = open ? steps + 1 : steps;
   const g = new THREE.BufferGeometry();
   const positions = new THREE.BufferAttribute(
-    new Float32Array((steps + 1) * layers * 3),
+    new Float32Array(columns * layers * 3),
     3,
   );
   g.setAttribute("position", positions);
@@ -28,9 +36,10 @@ function membraneSurface(k, parent, name, layers, materials, steps = 64) {
       start = indices.length;
     }
     previous = index;
+    const nextColumn = ((i + 1) % columns) * layers;
     for (let j = 0; j < layers - 1; j++) {
       const a = i * layers + j,
-        next = a + layers;
+        next = nextColumn + j;
       indices.push(a, next, a + 1, next, next + 1, a + 1);
     }
   }
@@ -40,10 +49,9 @@ function membraneSurface(k, parent, name, layers, materials, steps = 64) {
   mesh.name = name;
   const previousProfile = new Float64Array(2 * layers);
   let lastFrom = NaN,
-    lastArc = NaN,
-    lastNotch = false;
-  const surface = (profile, from = 0, arc = TAU, notch = false) => {
-    let changed = from !== lastFrom || arc !== lastArc || notch !== lastNotch;
+    lastArc = NaN;
+  const surface = (profile, from = 0, arc = TAU) => {
+    let changed = from !== lastFrom || arc !== lastArc;
     for (let i = 0; i < layers; i++) {
       const [r, y] = profile[i];
       if (r !== previousProfile[2 * i] || y !== previousProfile[2 * i + 1])
@@ -54,8 +62,7 @@ function membraneSurface(k, parent, name, layers, materials, steps = 64) {
     if (!changed) return;
     lastFrom = from;
     lastArc = arc;
-    lastNotch = notch;
-    for (let i = 0; i <= steps; i++) {
+    for (let i = 0; i < columns; i++) {
       const t = from + (arc * i) / steps,
         cs = Math.cos(t),
         sn = Math.sin(t);
@@ -155,7 +162,7 @@ function create() {
     "connecting cilium plasma membrane",
     4,
     [shell, rodWindow],
-    48,
+    { steps: 48 },
   );
   cilium.surface([
     [0.31, -2.54],
@@ -166,19 +173,20 @@ function create() {
   cilium.mesh.position.x = -0.93;
   const tubules = new THREE.InstancedMesh(k.cylinder, solid("#dfbc79"), 18);
   tubules.name = "nine peripheral axonemal microtubule doublets";
-  const temp = new THREE.Object3D();
+  const temp = new THREE.Matrix4();
   for (let i = 0; i < 9; i++) {
     const a = (TAU * i) / 9;
     for (let j = 0; j < 2; j++) {
-      const tangent = j ? 0.037 : 0;
-      temp.position.set(
-        -0.93 + 0.19 * Math.cos(a) - tangent * Math.sin(a),
-        -2.025,
-        0.19 * Math.sin(a) + tangent * Math.cos(a),
-      );
-      temp.scale.set(j ? 0.021 : 0.026, 1.05, j ? 0.021 : 0.026);
-      temp.updateMatrix();
-      tubules.setMatrixAt(2 * i + j, temp.matrix);
+      const tangent = j ? 0.037 : 0,
+        radius = j ? 0.021 : 0.026;
+      temp
+        .makeScale(radius, 1.05, radius)
+        .setPosition(
+          -0.93 + 0.19 * Math.cos(a) - tangent * Math.sin(a),
+          -2.025,
+          0.19 * Math.sin(a) + tangent * Math.cos(a),
+        );
+      tubules.setMatrixAt(2 * i + j, temp);
     }
   }
   tubules.instanceMatrix.needsUpdate = true;
@@ -189,6 +197,7 @@ function create() {
     "ciliary membrane continuous with basal folds",
     3,
     shellEdge,
+    { open: true },
   );
   shoulder.surface(
     [
@@ -231,8 +240,9 @@ function create() {
     "mature disc geometry",
     matureProfile.length,
     young,
+    { notch: true },
   );
-  disc.surface(matureProfile, 0, TAU, true);
+  disc.surface(matureProfile);
   const discGeometry = disc.mesh.geometry;
   rod.remove(disc.mesh);
   function stack(parent, name, count, oldest) {
@@ -242,10 +252,7 @@ function create() {
       from = new THREE.Color(oldest ? "#c39568" : "#8296b6"),
       to = new THREE.Color(oldest ? "#e2bb85" : "#b8adab");
     for (let i = 0; i < count; i++) {
-      temp.position.set(0, i * pitch, 0);
-      temp.scale.set(1, 1, 1);
-      temp.updateMatrix();
-      mesh.setMatrixAt(i, temp.matrix);
+      mesh.setMatrixAt(i, temp.makeTranslation(0, i * pitch, 0));
       mesh.setColorAt(i, color.copy(from).lerp(to, i / Math.max(1, count - 1)));
     }
     mesh.instanceMatrix.needsUpdate = true;
@@ -308,13 +315,16 @@ function create() {
       3,
       young,
     );
-    const rim = membraneSurface(k, parent, "growing disc rim", 5, youngRim);
+    const rim = membraneSurface(k, parent, "growing disc rim", 5, youngRim, {
+      open: true,
+    });
     const sheath = membraneSurface(
       k,
       parent,
       "basal outer membrane around the closed rim",
       2,
       solid("#9aa9c0", { transparent: true, opacity: 0.22, depthWrite: false }),
+      { open: true },
     );
     const lips = [1, -1].map((side) =>
       membraneSurface(
@@ -323,13 +333,14 @@ function create() {
         side > 0 ? "upper free lamellar edge" : "lower free lamellar edge",
         3,
         young,
+        { open: true },
       ),
     );
     const bridges = [1, -1].map((side) => {
       const geom = new THREE.BufferGeometry();
       geom.setAttribute(
         "position",
-        new THREE.Float32BufferAttribute(new Float32Array(18 * 3), 3),
+        new THREE.BufferAttribute(new Float32Array(18 * 3), 3),
       );
       const indices = [];
       for (let step = 0; step < 8; step++) {
@@ -632,25 +643,21 @@ function create() {
     "Extracellular cleft between lamellae",
   );
   const foldClosed = b("新形成的封闭膜盘", "Newly enclosed disc");
-  const accumulation = new Float64Array(3);
   let lastProgress = -1;
   function update(value) {
     const p = clamp(value);
     if (p === lastProgress) return;
     lastProgress = p;
-    for (let i = 0; i < 3; i++)
-      accumulation[i] = ease(p, starts[i], starts[i] + 0.27);
-    const shifted = accumulation[0] + accumulation[1] + accumulation[2];
-    let later = 0;
-    for (let i = 2; i >= 0; i--) {
+    let shifted = 0;
+    for (let i = starts.length - 1; i >= 0; i--) {
       const s = starts[i];
       // The first frame already contains the small initiating lamellar protrusion.
       const growth =
         i === 0 ? 0.16 + 0.84 * ease(p, 0, 0.19) : ease(p, s, s + 0.19);
       const seal = ease(p, s + 0.14, s + 0.29);
-      const y = basalY - pitch + pitch * (accumulation[i] + later);
-      folds[i].update(growth, seal, accumulation[i], y);
-      later += accumulation[i];
+      const insert = ease(p, s, s + 0.27);
+      shifted += insert;
+      folds[i].update(growth, seal, insert, basalY - pitch + pitch * shifted);
     }
     mature.position.y = basalY + pitch * shifted;
     const join = mature.position.y + (retained - 0.5) * pitch;

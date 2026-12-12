@@ -5,6 +5,7 @@ import {
   mesh,
   ball,
   line,
+  indexedGeometry,
   membranePiece,
   bilayerEdge,
 } from "./mitochondrialGeometry.js";
@@ -71,7 +72,7 @@ function edge(g, id, frame, steps, flags) {
 
 // A pair of offset surfaces with the same vertices and cell mask. Exposed
 // edges around protein footprints join the two aqueous faces through the core.
-function bilayerPanel(g, id, frameAt, nu, nv, flags, footprint = null) {
+function bilayerPanel(g, id, frameAt, nu, nv, { cap, pole, footprint }) {
   const positions = [[], []],
     normals = [[], []],
     uv = [];
@@ -144,7 +145,8 @@ function bilayerPanel(g, id, frameAt, nu, nv, flags, footprint = null) {
       const a = i * stride + j,
         b = a + stride;
       triangle(a, a + 1, b);
-      triangle(a + 1, b + 1, b);
+      // The junction's last row converges to a single point.
+      if (!pole || j + 1 < nv) triangle(a + 1, b + 1, b);
     }
   if (contact.length) {
     // Apposed F₀ footprints can surround a tiny patch on the sampling grid.
@@ -167,24 +169,15 @@ function bilayerPanel(g, id, frameAt, nu, nv, flags, footprint = null) {
     contact = contact.filter(([i]) => root(i) === outside);
   }
   for (let side = 0; side < 2; side++) {
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute(
-      "position",
-      new THREE.Float32BufferAttribute(positions[side], 3),
+    const geometry = indexedGeometry(
+      positions[side],
+      uv,
+      side ? faces : [...faces].reverse(),
+      normals[side],
     );
-    geometry.setAttribute(
-      "normal",
-      new THREE.Float32BufferAttribute(normals[side], 3),
-    );
-    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-    geometry.setIndex(side ? faces : [...faces].reverse());
-    membranePiece(
-      g,
-      geometry,
-      side ? matrixColor : lumenColor,
-      id,
-      flags,
-    ).name = side ? "matrix-face" : "luminal-face";
+    membranePiece(g, geometry, side ? matrixColor : lumenColor, id, {
+      cap,
+    }).name = side ? "matrix-face" : "luminal-face";
   }
   if (!contact.length) return;
   const walls = [],
@@ -200,21 +193,21 @@ function bilayerPanel(g, id, frameAt, nu, nv, flags, footprint = null) {
       walls.push(...positions[side].slice(index * 3, index * 3 + 3));
     indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(walls, 3));
-  geometry.setAttribute(
-    "uv",
-    new THREE.Float32BufferAttribute(
-      new Float32Array((walls.length / 3) * 2),
-      2,
-    ),
-  );
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  membranePiece(g, geometry, "#a58067", id, flags).name =
+  // A UV buffer of the same length keeps these untextured walls batchable.
+  const geometry = indexedGeometry(walls, (walls.length / 3) * 2, indices);
+  membranePiece(g, geometry, "#a58067", id, { cap }).name =
     "protein-contact-edge";
 }
 
+// Both halves sample identical cross sections along the same curve.
+export function sampledProfile(points) {
+  const curve = new THREE.CatmullRomCurve3(points),
+    cache = new Map();
+  return (t) => {
+    if (!cache.has(t)) cache.set(t, curve.getPoint(t));
+    return cache.get(t);
+  };
+}
 export function addCristaJunction(g) {
   const id = "cristaJunction";
   // Each cross section runs continuously from boundary membrane through the
@@ -238,11 +231,9 @@ export function addCristaJunction(g) {
     [0.125, 0.057, 0.491],
     [0, 0, 0.498],
   ];
-  const profile = new THREE.CatmullRomCurve3(stations.map((p) => V(...p)));
-  const cache = new Map();
+  const profile = sampledProfile(stations.map((p) => V(...p)));
   function point(a, t) {
-    if (!cache.has(t)) cache.set(t, profile.getPoint(t));
-    const { x: rx, y: rz, z: h } = cache.get(t);
+    const { x: rx, y: rz, z: h } = profile(t);
     const expanded = THREE.MathUtils.smootherstep(t, 0.35, 0.78);
     // A curved crop from the boundary membrane gradually becomes a circular
     // neck. Its distal compartment extends to one side of the junction.
@@ -283,7 +274,10 @@ export function addCristaJunction(g) {
     [lower, upper, 24, true],
   ]) {
     const angle = (u) => THREE.MathUtils.lerp(start, end, u);
-    bilayerPanel(g, id, (u, v) => frame(angle(u), v), steps, across, { cap });
+    bilayerPanel(g, id, (u, v) => frame(angle(u), v), steps, across, {
+      cap,
+      pole: true,
+    });
     edge(g, id, (u) => frame(angle(u), 0), steps, { cap });
   }
   for (const angle of [lower, upper])
@@ -354,7 +348,7 @@ export function addCristaJunction(g) {
 
 export function addCristaRim(g, monomer) {
   const id = "cristaRim";
-  const cross = new THREE.CatmullRomCurve3([
+  const cross = sampledProfile([
     V(0, -0.51, -0.173),
     V(0, -0.32, -0.15),
     V(0, -0.1, -0.143),
@@ -369,10 +363,8 @@ export function addCristaRim(g, monomer) {
     V(0, -0.32, 0.16),
     V(0, -0.51, 0.181),
   ]);
-  const cache = new Map();
   function point(x, v) {
-    if (!cache.has(v)) cache.set(v, cross.getPoint(v));
-    const p = cache.get(v);
+    const p = cross(v);
     return V(
       x,
       p.y + 0.043 * Math.sin(2.6 * x) + 0.023 * x * p.z,
@@ -450,15 +442,10 @@ export function addCristaRim(g, monomer) {
     [cut, end, 62, false],
   ]) {
     const x = (u) => THREE.MathUtils.lerp(a, b, u);
-    bilayerPanel(
-      g,
-      id,
-      (u, v) => frame(x(u), v),
-      steps,
-      54,
-      { cap },
+    bilayerPanel(g, id, (u, v) => frame(x(u), v), steps, 54, {
+      cap,
       footprint,
-    );
+    });
     for (const v of [0, 1]) edge(g, id, (u) => frame(x(u), v), steps, { cap });
   }
   for (const [x, flags] of [

@@ -57,11 +57,11 @@ export function createSpecimenEnvironment(renderer) {
 // Side lighting models the relief of folded membranes. The cooler back light
 // separates overlapping edges without changing the specimen's material IDs.
 export function lightSpecimen(renderer, scene, invalidate) {
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  const sky = new THREE.HemisphereLight(0xe8efff, 0xb4a497, 0.57);
-  const key = new THREE.DirectionalLight(0xfff3e6, 2.78);
-  const rim = new THREE.DirectionalLight(0xd6e6ff, 1.48);
-  rim.position.set(4.7, 3, -4.3);
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  const sky = new THREE.HemisphereLight(0xe8efff, 0xb4a497, 0.51);
+  const key = new THREE.DirectionalLight(0xfff3e6, 2.6);
+  const rim = new THREE.DirectionalLight(0xd6e6ff, 1.68);
+  rim.position.set(4.8, 2, -5.6);
   scene.add(sky, key, rim);
   function apply(mode) {
     const side = mode === "side";
@@ -71,12 +71,12 @@ export function lightSpecimen(renderer, scene, invalidate) {
     // rig. Moving a directional light outward preserves its incidence angle.
     key.position.setLength(20);
     key.updateMatrixWorld();
-    key.intensity = side ? 3.2 : 2.78;
-    sky.intensity = side ? 0.37 : 0.57;
-    rim.intensity = side ? 1.82 : 1.48;
+    key.intensity = side ? 3 : 2.6;
+    sky.intensity = side ? 0.34 : 0.51;
+    rim.intensity = side ? 1.84 : 1.68;
     scene.environmentIntensity = side ? 0.42 : 0.56;
     scene.environmentRotation.y = side ? -0.55 : 0;
-    renderer.toneMappingExposure = side ? 1.0 : 1.04;
+    renderer.toneMappingExposure = side ? 0.98 : 1;
   }
   apply(getSpecimenLight());
   const dispose = subscribeSpecimenLight((mode) => {

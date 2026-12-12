@@ -54,11 +54,9 @@ function enzyme() {
   }));
   return g;
 }
-function water(g, position, scale = 1) {
+function water(scale) {
   const unit = new THREE.Group();
-  unit.position.set(...position);
   unit.scale.setScalar(scale);
-  g.add(unit);
   ball(unit, [0, 0, 0], [0.15, 0.15, 0.15], "#a6b9c7", "waterIons");
   const a = THREE.MathUtils.degToRad(104.5 / 2);
   for (const side of [-1, 1]) {
@@ -70,7 +68,9 @@ function water(g, position, scale = 1) {
 }
 function ionsAndWater() {
   const g = new THREE.Group();
-  water(g, [-0.65, 0.18, 0], 1.25);
+  const molecule = water(1.25);
+  molecule.position.set(-0.65, 0.18, 0);
+  g.add(molecule);
   ball(g, [0.65, 0.65, 0], [0.18, 0.18, 0.18], "#b6ad90", "waterIons");
   ball(g, [0.75, -0.05, 0], [0.14, 0.14, 0.14], "#a5b6bc", "waterIons");
   ball(g, [0.55, -0.72, 0], [0.21, 0.21, 0.21], "#b1bfa5", "waterIons");
@@ -126,8 +126,11 @@ export function cytosolDetail(id) {
       [0.96, -0.1, -0.6],
       [0.25, -0.82, -0.45],
     ];
+    const molecule = water(0.22);
     waters.forEach((p, i) => {
-      const w = water(g, p, 0.22);
+      const w = i ? molecule.clone() : molecule;
+      w.position.set(...p);
+      g.add(w);
       w.rotation.set(i * 0.4, i * 0.7, i * 0.2);
     });
     for (const [p, c] of [

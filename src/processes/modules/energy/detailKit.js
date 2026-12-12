@@ -279,22 +279,41 @@ export function energyDetails(k) {
     parent.add(g);
     g.name = "adenosine-ring-scaffold";
     const mat = material("#ae97bd");
-    function polygon(cx, cy, r, n, angle) {
-      const pts = Array.from({ length: n }, (_, i) => [
-        cx + r * Math.cos(angle + (i * Math.PI * 2) / n),
-        cy + r * Math.sin(angle + (i * Math.PI * 2) / n),
-        0,
-      ]);
-      for (let i = 0; i < n; i++) {
-        segment(pts[i], pts[(i + 1) % n], 0.025, mat, g);
-        ball(pts[i], 0.04, i % 2 ? mat : phosphateO, g);
+    // As in the exchange model, the purine rings share one edge and
+    // ribose joins the five-membered ring. Draw shared sites only once.
+    function ring(points, fused = false) {
+      for (let i = fused ? 1 : 0; i < points.length; i++) {
+        segment(points[i], points[(i + 1) % points.length], 0.025, mat, g);
+        if (!fused || i > 1) ball(points[i], 0.04, i % 2 ? mat : phosphateO, g);
       }
     }
-    polygon(0.07, 0.08, 0.18, 6, Math.PI / 6);
-    polygon(0.3, 0.08, 0.145, 5, 0.65);
-    polygon(-0.22, -0.15, 0.14, 5, 0.4);
-    segment([-0.08, 0.02, 0], [-0.14, -0.07, 0], 0.028, mat, g);
-    segment([-0.33, -0.19, 0], [-0.45, -0.22, 0], 0.024, mat, g);
+    const hex = [
+      [0.43, 0.06, 0],
+      [0.35, 0.2, 0],
+      [0.19, 0.2, 0],
+      [0.1, 0.06, 0],
+      [0.19, -0.08, 0],
+      [0.35, -0.08, 0],
+    ];
+    const pent = [
+      hex[2],
+      hex[3],
+      [-0.06, 0.02, 0],
+      [-0.13, 0.16, 0],
+      [0.03, 0.26, 0],
+    ];
+    const ribose = [
+      [-0.11, -0.12, 0],
+      [-0.08, -0.28, 0],
+      [-0.22, -0.35, 0],
+      [-0.34, -0.23, 0],
+      [-0.27, -0.1, 0],
+    ];
+    ring(hex);
+    ring(pent, true);
+    ring(ribose);
+    segment(pent[2], ribose[0], 0.028, mat, g);
+    segment(ribose[3], [-0.52, -0.22, 0], 0.024, mat, g);
     return g;
   }
   function adenylate(parent = group, position = [0, 0, 0], size = 0.5) {
@@ -320,9 +339,6 @@ export function energyDetails(k) {
       );
     rotor.name = "ATP-synthase-rotor";
     // Rotor is the caller's animated group. a-subunit and peripheral stalk stay fixed.
-    rotor.children.forEach((o) => {
-      if (o.isMesh) o.visible = false;
-    });
     if (cCount === null) {
       // Continuous protein-density contour: no invented subunit seams. The
       // membrane motor, shaft and stator remain present and functional.
@@ -356,11 +372,15 @@ export function energyDetails(k) {
       rotor.add(g);
       helix(g, [-0.036, 0, 0], 0.58, tmA);
       helix(g, [0.036, 0, 0], 0.58, tmB);
+      // Join the tube centerlines at the final turn, not the helix axes.
+      const x = helixPoints[0].x;
       tube(
         [
-          [-0.036, 0.29, 0],
-          [0, 0.33, 0.02],
-          [0.036, 0.29, 0],
+          [x - 0.036, 0.29, 0],
+          [x - 0.032, 0.31, -0.03],
+          [x, 0.335, -0.04],
+          [x + 0.032, 0.31, -0.03],
+          [x + 0.036, 0.29, 0],
         ],
         0.018,
         tmA,

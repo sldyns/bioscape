@@ -14,20 +14,6 @@ function add(g, geo, color, id) {
   g.add(m);
   return m;
 }
-function tube(g, pts, r, color, id) {
-  return add(
-    g,
-    new THREE.TubeGeometry(
-      new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))),
-      Math.max(32, pts.length * 3),
-      r,
-      8,
-      false,
-    ),
-    color,
-    id,
-  );
-}
 const pores = [
   [-0.68, 0.12],
   [0.65, -0.13],
@@ -76,37 +62,41 @@ export function nuclearDetail(id) {
         "#c6b58f",
         "outerNuclear",
       );
-      m.position.set(x, 0.23, z);
+      m.position.set(x, 0.226, z);
       m.scale.set(1, 0.7, 0.85);
     }
   }
   if (id !== "outerNuclear") {
     sheet(g, -0.19, "innerNuclear", "#c8b3d7");
     // Lamina is a supporting mesh on the nucleoplasmic surface, interrupted at pores.
-    for (let i = -7; i <= 7; i++) {
-      const x = i * 0.2;
-      let run = [];
-      for (let j = 0; j <= 70; j++) {
-        const z = -0.73 + (j / 70) * 1.46;
-        if (pores.some(([a, b]) => Math.hypot(x - a, z - b) < 0.25)) {
-          if (run.length > 1) tube(g, run, 0.009, "#a394b9", "innerNuclear");
-          run = [];
-        } else run.push([x, -0.25, z]);
+    function strand(fixed, half, vertical) {
+      const point = (t) =>
+        vertical
+          ? new THREE.Vector3(fixed, -0.25, t)
+          : new THREE.Vector3(t, -0.26, fixed);
+      let start = -half;
+      function draw(end) {
+        const path = new THREE.LineCurve3(point(start), point(end));
+        add(
+          g,
+          new THREE.TubeGeometry(path, 1, 0.009, 8),
+          vertical ? "#a394b9" : "#b09dc2",
+          "innerNuclear",
+        );
       }
-      if (run.length > 1) tube(g, run, 0.009, "#a394b9", "innerNuclear");
-    }
-    for (let j = -3; j <= 3; j++) {
-      const z = j * 0.21;
-      let run = [];
-      for (let i = 0; i <= 100; i++) {
-        const x = -1.5 + i * 0.03;
-        if (pores.some(([a, b]) => Math.hypot(x - a, z - b) < 0.25)) {
-          if (run.length > 1) tube(g, run, 0.009, "#b09dc2", "innerNuclear");
-          run = [];
-        } else run.push([x, -0.26, z]);
+      // Cut each straight run at the exact circle intersections.
+      for (const [x, z] of pores) {
+        const delta = fixed - (vertical ? x : z);
+        if (Math.abs(delta) >= 0.25) continue;
+        const offset = Math.sqrt(0.25 ** 2 - delta * delta),
+          center = vertical ? z : x;
+        draw(center - offset);
+        start = center + offset;
       }
-      if (run.length > 1) tube(g, run, 0.009, "#b09dc2", "innerNuclear");
+      draw(half);
     }
+    for (let i = -7; i <= 7; i++) strand(i * 0.2, 0.73, true);
+    for (let j = -3; j <= 3; j++) strand(j * 0.21, 1.5, false);
   }
   if (id === "envelope")
     for (const [x, z] of pores) {
@@ -120,7 +110,7 @@ export function nuclearDetail(id) {
       }
       const geo = new THREE.LatheGeometry(pts, 64);
       const m = add(g, geo, "#b49bc7", "outerNuclear");
-      m.position.set(x, 0, z);
+      m.position.set(x, -0.045 / 2, z);
     }
   g.rotation.set(id === "innerNuclear" ? -0.7 : 0.43, -0.24, -0.055);
   g.userData.landmarks = [

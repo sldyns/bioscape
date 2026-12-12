@@ -2,16 +2,14 @@ import { THREE, sceneKit, clamp, ease, bilingual as b } from "../../kit.js";
 import { energyDetails, carrierPhase, flowScale } from "./detailKit.js";
 function create() {
   const k = sceneKit(),
-    { group, material, ball, segment, label } = k;
+    { group, material, ball, label } = k;
   const details = energyDetails(k);
   const lipid = material("#9cb8a1"),
-    tail = material("#c4d4bc"),
     psMat = material("#769d87"),
     b6 = material("#b49880"),
     antennaMat = material("#6f98b4");
   const hMat = material("#d2a45e"),
     eMat = material("#80bac6"),
-    atpMat = material("#ac95b9"),
     photonMat = material("#dfbd6c", {
       emissive: "#c59736",
       emissiveIntensity: 0.3,
@@ -151,17 +149,6 @@ function create() {
   const rotor = new THREE.Group();
   group.add(rotor);
   rotor.position.set(3.42, 0.4, 0);
-  for (let i = 0; i < 10; i++) {
-    const a = (i * Math.PI) / 5;
-    ball(
-      [0.26 * Math.cos(a), 0, 0.26 * Math.sin(a)],
-      [0.09, 0.26, 0.09],
-      b6,
-      rotor,
-    );
-  }
-  segment([0, 0, 0], [0, 0.83, 0], 0.07, atpMat, rotor);
-  ball([0.13, 0.72, 0.03], [0.15, 0.17, 0.12], atpMat, rotor);
   details.synthase(group, rotor, [3.42, 0.4, 0], 1.04, 14);
   const pc = ball([-0.05, -0.2, 0.3], 0.15, antennaMat),
     pq = ball([-1.8, 0.4, 0.5], [0.16, 0.11, 0.12], eMat);

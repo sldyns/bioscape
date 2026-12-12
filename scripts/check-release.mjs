@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { processCatalog } from "../src/processes/catalog.js";
 
@@ -156,6 +157,27 @@ for (const entry of Object.values(processCatalog)) {
 const files = fs
   .readdirSync(dist, { recursive: true })
   .filter((name) => fs.statSync(path.join(dist, name)).isFile());
+// The worker and the main-thread fallback must share the same coordinates.
+// Compare the exported table too, so stripping named exports cannot lose data.
+const coordinates = path.join(root, "src/scene/data");
+for (const file of fs.readdirSync(coordinates)) {
+  if (!/^(?:ribosome|nucleosome)-.*\.json$/.test(file)) continue;
+  const prefix = path.basename(file, ".json") + "-";
+  const chunks = files.filter(
+    (name) => path.basename(name).startsWith(prefix) && name.endsWith(".js"),
+  );
+  assert.equal(chunks.length, 1, `Expected one coordinate module for ${file}`);
+  const { default: table } = await import(
+    pathToFileURL(path.join(dist, chunks[0])).href
+  );
+  assert(
+    isDeepStrictEqual(
+      table,
+      JSON.parse(fs.readFileSync(path.join(coordinates, file), "utf8")),
+    ),
+    `Changed coordinates in ${file}`,
+  );
+}
 for (const name of files) {
   assert(!/^scripts[/\\]/.test(name), `Development studio in build: ${name}`);
   assert(

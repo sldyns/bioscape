@@ -35,82 +35,77 @@ function combine(g, geos, color, hit, flags) {
   geos.forEach((x) => x.dispose());
   return result;
 }
-const point = (t, a, r = 1) =>
-  V(
-    Math.sin(t) * Math.cos(a) * r,
-    Math.sin(t) * Math.sin(a) * r,
-    Math.cos(t) * r * 0.87,
-  );
+const point = (t, a) =>
+  V(Math.sin(t) * Math.cos(a), Math.sin(t) * Math.sin(a), Math.cos(t));
 export function nucleusAssembly() {
   const g = new THREE.Group(),
-    pores = [];
-  for (let row = 0; row < 5; row++) {
-    const t = 0.55 + row * 0.49,
-      count = Math.round(14 * Math.sin(t));
-    for (let i = 0; i < count; i++)
-      pores.push({ t, a: ((i + 0.37 * (row % 2)) / count) * TAU });
+    dirs = [];
+  // Keep whole collars on either side of the section at t = 1.
+  for (const [row, t] of [0.55, 1.09, 1.53, 2.02, 2.51].entries()) {
+    const count = Math.round(14 * Math.sin(t));
+    for (let i = 0; i < count; i++) {
+      const angle = ((i + 0.37 * (row % 2)) / count) * TAU;
+      dirs.push(point(t, angle));
+    }
   }
-  const dirs = pores.map((p) =>
-    point(p.t, p.a)
-      .multiply(V(1, 1, 1 / 0.87))
-      .normalize(),
-  );
-  const poreAngle = 0.064;
+  const poreAngle = 0.065;
   function crossesPore(direction, margin = 0) {
     return dirs.some(
       (p) => direction.distanceToSquared(p) < (poreAngle + margin) ** 2,
     );
   }
-  function shell(radius, start, end) {
-    const geo = new THREE.SphereGeometry(
-      radius,
-      256,
-      128,
-      0,
-      TAU,
-      start,
-      end - start,
-    );
-    geo.rotateX(Math.PI / 2);
+  function perforate(geo) {
     // SphereGeometry's azimuth differs; test directions in Cartesian space.
     const position = geo.attributes.position,
       idx = geo.index.array,
       indices = [];
-    const a = V(0, 0, 0),
-      b = V(0, 0, 0),
-      c = V(0, 0, 0),
-      center = V(0, 0, 0);
+    const a = V(),
+      b = V(),
+      c = V();
     for (let i = 0; i < idx.length; i += 3) {
       a.fromBufferAttribute(position, idx[i]);
       b.fromBufferAttribute(position, idx[i + 1]);
       c.fromBufferAttribute(position, idx[i + 2]);
-      center.copy(a).add(b).add(c).normalize();
-      if (!crossesPore(center)) indices.push(idx[i], idx[i + 1], idx[i + 2]);
+      if (!crossesPore(a.add(b).add(c).normalize()))
+        indices.push(idx[i], idx[i + 1], idx[i + 2]);
     }
-    geo.setIndex(indices);
-    geo.scale(1, 1, 0.87);
-    geo.computeVertexNormals();
-    return geo;
+    return indices;
   }
   for (const front of [false, true]) {
     const start = front ? 0 : 1,
       end = front ? 1 : Math.PI;
+    let indices;
     for (const [r, color] of [
       [0.98, "#aa90bf"],
       [0.932, "#ccb7da"],
-    ])
-      mesh(g, shell(r, start, end), color, "envelope", { cap: front });
+    ]) {
+      const geo = new THREE.SphereGeometry(
+        r,
+        256,
+        128,
+        0,
+        TAU,
+        start,
+        end - start,
+      );
+      geo.rotateX(Math.PI / 2);
+      // Use identical cuts on both surfaces and retain the smooth ellipsoid normals at the rim.
+      indices ??= perforate(geo);
+      geo.setIndex(indices);
+      geo.scale(1, 1, 0.87);
+      mesh(g, geo, color, "envelope", { cap: front });
+    }
   }
-  const edge = [];
-  for (let i = 0; i <= 180; i++) edge.push(point(1, (i / 180) * TAU, 0.956));
-  mesh(g, tube(edge, 0.024, 180), "#c6aed6", "envelope", { cutOnly: true });
+  const edge = new THREE.TorusGeometry(0.956 * Math.sin(1), 0.024, 7, 180);
+  edge.translate(0, 0, 0.956 * 0.87 * Math.cos(1));
+  mesh(g, edge, "#c6aed6", "envelope", { cutOnly: true });
   const bodyPores = [],
     capPores = [],
     joinBody = [],
     joinCap = [];
-  for (let i = 0; i < pores.length; i++) {
-    const p = pores[i],
-      dir = dirs[i],
+  for (let i = 0; i < dirs.length; i++) {
+    const dir = dirs[i],
+      cap = dir.z > Math.cos(1),
       q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), dir),
       // Build on the original sphere, then apply the same flattening as the
       // envelope. Otherwise collars tilt away from the membrane near the poles.
@@ -130,8 +125,8 @@ export function nucleusAssembly() {
       true,
     );
     geo.rotateX(Math.PI / 2);
-    (p.t < 1 ? joinCap : joinBody).push(conform(geo));
-    const pieces = p.t < 1 ? capPores : bodyPores;
+    (cap ? joinCap : joinBody).push(conform(geo));
+    const pieces = cap ? capPores : bodyPores;
     for (const radius of [0.932, 0.98]) {
       const ringRadius = radius * Math.sin(poreAngle),
         depth = (radius - 0.956) * Math.cos(poreAngle);
@@ -151,10 +146,12 @@ export function nucleusAssembly() {
     }
     // A few fine strands indicate selective pore contents without painting a solid hole.
     for (let k = 0; k < 3; k++) {
+      const y = (k - 1) * 0.015,
+        x = Math.sqrt((0.956 * Math.sin(poreAngle)) ** 2 - y * y);
       const line = [
-        V(-0.048, k * 0.015 - 0.015, 0),
+        V(-x, y, 0),
         V(0, 0.008 * Math.sin(i + k), 0.008),
-        V(0.048, 0.015 - k * 0.015, 0),
+        V(x, -y, 0),
       ];
       pieces.push(conform(tube(line, 0.003, 12)));
     }
@@ -164,7 +161,8 @@ export function nucleusAssembly() {
   combine(g, bodyPores, "#947aac", "nuclearPores");
   combine(g, capPores, "#947aac", "nuclearPores", { cap: true });
   // Keep the lamina on the nucleoplasmic face, with real gaps at each pore.
-  const lamina = [];
+  const lamina = [],
+    inner = V(0.918, 0.918, 0.918 * 0.87);
   for (let k = 0; k < 16; k++) {
     const a = (k / 16) * TAU;
     let pts = [];
@@ -175,18 +173,15 @@ export function nucleusAssembly() {
     };
     for (let j = 0; j <= 180; j++) {
       const t = 1.05 + (j / 180) * 1.85,
-        direction = V(
-          Math.sin(t) * Math.cos(a),
-          Math.sin(t) * Math.sin(a),
-          Math.cos(t),
-        );
+        direction = point(t, a);
       if (crossesPore(direction, 0.009)) flush();
-      else pts.push(point(t, a, 0.918));
+      else pts.push(direction.multiply(inner));
     }
     flush();
   }
   combine(g, lamina, "#ae99bf", "envelope");
   // Coherent loops show variable compaction; central space is reserved for the nucleolus.
+  const center = V(0.08, -0.1, 0.25);
   const coils = [],
     beads = [];
   for (let k = 0; k < 9; k++) {
@@ -198,14 +193,8 @@ export function nucleusAssembly() {
       const p = V(Math.cos(a) * r, Math.sin(a) * r, (t - 0.5) * 0.82);
       p.x += 0.1 * Math.sin(t * TAU * 3 + k);
       p.y += 0.07 * Math.cos(t * TAU * 4 + k);
-      const delta = p.clone().sub(V(0.08, -0.1, 0.25));
-      if (delta.length() < 0.34)
-        p.copy(
-          delta
-            .normalize()
-            .multiplyScalar(0.34)
-            .add(V(0.08, -0.1, 0.25)),
-        );
+      if (p.distanceToSquared(center) < 0.34 ** 2)
+        p.sub(center).setLength(0.34).add(center);
       paths.push(p);
       if (i % 7 === 0) {
         const b = new THREE.SphereGeometry(0.013, 8, 6);
@@ -219,7 +208,7 @@ export function nucleusAssembly() {
   combine(g, beads, "#bda2ce", "chromatin");
   const body = nucleolarBody();
   body.scale.setScalar(0.3);
-  body.position.set(0.08, -0.1, 0.25);
+  body.position.copy(center);
   body.updateMatrixWorld(true);
   const bins = new Map();
   body.traverse((o) => {

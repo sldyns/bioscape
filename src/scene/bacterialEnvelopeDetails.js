@@ -1,15 +1,17 @@
 import * as T from "three";
 import { V, TAU, addMesh, ball, tube } from "./specimenGeometry";
 
-function lipid(g, x, z, y, side, id, color = "#a3b9ac") {
-  ball(g, [x, y + side * 0.105, z], [0.037, 0.035, 0.037], color, id);
+function lipid(g, x, z, head, side, id, color) {
+  const m = addMesh(g, head, color, id);
+  m.position.set(x, side * 0.105, z);
+  m.scale.set(0.037, 0.035, 0.037);
   for (const dx of [-0.015, 0.015])
     tube(
       g,
       [
-        [x + dx, y + side * 0.078, z],
-        [x + dx, y + side * 0.034, z + 0.012],
-        [x + dx * 1.6, y + side * 0.008, z - 0.01],
+        [x + dx, side * 0.078, z],
+        [x + dx, side * 0.034, z + 0.012],
+        [x + dx * 1.6, side * 0.008, z - 0.01],
       ],
       0.008,
       "#bbbc97",
@@ -31,13 +33,13 @@ export function lpsMolecule(g = new T.Group(), p = [0, 0, 0], scale = 1) {
       "#b6a3bb",
       "lps",
     );
-    for (let k = 0; k < 3; k++)
+    for (let k = -1; k <= 1; k++)
       tube(
         unit,
         [
-          [side * 0.055 + (k - 1) * 0.031, 0.071, 0],
-          [side * 0.058 + (k - 1) * 0.029, -0.02, 0.03 * (k - 1)],
-          [side * 0.058 + (k - 1) * 0.04, -0.095, 0.019 * (k - 1)],
+          [side * 0.055 + k * 0.031, 0.071, 0],
+          [side * 0.058 + k * 0.029, -0.02, 0.03 * k],
+          [side * 0.058 + k * 0.04, -0.095, 0.019 * k],
         ],
         0.009,
         "#b3b690",
@@ -91,19 +93,14 @@ export function lpsMolecule(g = new T.Group(), p = [0, 0, 0], scale = 1) {
   }
   // The core and O-antigen are one connected polysaccharide; preserve the
   // connecting glycosidic segment in both the molecule and membrane views.
-  const oAntigenStart = V(0.017, 0.4, 0.023);
-  tube(unit, [core.at(-1), oAntigenStart], 0.01, "#acae89", "lps");
+  let a = V(0.017, 0.4, 0.023);
+  tube(unit, [core.at(-1), a], 0.01, "#acae89", "lps");
   for (let i = 0; i < 7; i++) {
-    const a = V(
-        0.017 + 0.027 * Math.sin(i * 1.3),
-        0.4 + i * 0.065,
-        0.023 * Math.cos(i),
-      ),
-      b = V(
-        0.017 + 0.027 * Math.sin((i + 1) * 1.3),
-        0.4 + (i + 1) * 0.065,
-        0.023 * Math.cos(i + 1),
-      );
+    const b = V(
+      0.017 + 0.027 * Math.sin((i + 1) * 1.3),
+      0.4 + (i + 1) * 0.065,
+      0.023 * Math.cos(i + 1),
+    );
     tube(unit, [a, b], 0.01, "#acae89", "lps");
     ball(
       unit,
@@ -112,6 +109,7 @@ export function lpsMolecule(g = new T.Group(), p = [0, 0, 0], scale = 1) {
       i % 2 ? "#c1ba97" : "#aab59b",
       "lps",
     );
+    a = b;
   }
   unit.userData.landmarks = [
     {
@@ -218,7 +216,7 @@ function peptideStem(row, i) {
 }
 export function peptidoglycanPatch({ lipoproteinBound = false } = {}) {
   const g = new T.Group(),
-    stems = new Map();
+    stems = Array.from({ length: 5 }, () => []);
   for (let row = 0; row < 5; row++)
     for (let i = 0; i < 12; i++) {
       const x = (i - 5.5) * 0.18,
@@ -275,13 +273,13 @@ export function peptidoglycanPatch({ lipoproteinBound = false } = {}) {
             "peptidoglycan",
           ),
         );
-        stems.set(`${row}:${i}`, stem);
+        stems[row][i] = stem;
       }
     }
   for (let row = 0; row < 4; row++)
     for (let i = 1; i < 12; i += 4) {
-      const a = stems.get(`${row}:${i}`)[2],
-        b = stems.get(`${row + 1}:${i}`)[3];
+      const a = stems[row][i][2],
+        b = stems[row + 1][i][3];
       tube(
         g,
         [
@@ -382,7 +380,9 @@ export function bacterialATPase() {
 }
 export function bacterialMembranePatch(outer = false) {
   const g = new T.Group(),
+    head = new T.SphereGeometry(1, 32, 24),
     id = outer ? "bacterialOuter" : "bacterialMembrane";
+  let lps;
   for (let i = -8; i <= 8; i++)
     for (let j = -5; j <= 5; j++) {
       const x = i * 0.115,
@@ -392,7 +392,7 @@ export function bacterialMembranePatch(outer = false) {
         : Math.hypot(x, z) < 0.23 ||
           Math.hypot((x - 0.245) / 0.125, z / 0.16) < 1;
       if (proteinFootprint) continue;
-      lipid(g, x, z, 0, -1, id, "#b4c4af");
+      lipid(g, x, z, head, -1, id, "#b4c4af");
       if (outer) {
         if (i % 2 === 0 && j % 2 === 0) {
           // Align lipid-A headgroups with the extracellular bilayer surface.
@@ -400,9 +400,14 @@ export function bacterialMembranePatch(outer = false) {
           // bilayer midplane and left their acyl chains visually detached.
           const scale = 0.62,
             headgroupY = 0.105 - 0.09 * scale;
-          lpsMolecule(g, [x, headgroupY, z], scale);
+          if (!lps) lps = lpsMolecule(g, [x, headgroupY, z], scale);
+          else {
+            const copy = lps.clone();
+            copy.position.set(x, headgroupY, z);
+            g.add(copy);
+          }
         }
-      } else lipid(g, x, z, 0, 1, id, "#95b2a7");
+      } else lipid(g, x, z, head, 1, id, "#95b2a7");
     }
   const protein = outer ? porin() : bacterialATPase();
   protein.rotation.set(0, 0, 0);

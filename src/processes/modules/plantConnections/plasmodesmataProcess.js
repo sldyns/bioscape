@@ -272,7 +272,9 @@ function create() {
   }
   const small = [];
   for (let i = 0; i < 4; i++)
-    small.push(ball([-3.35 - i * 0.06, 0.43, 0.38], 0.095, smallMat));
+    small.push(
+      ball([0, i % 2 ? 0.47 : 0.43, i % 2 ? 0.33 : 0.38], 0.095, smallMat),
+    );
   const large = new THREE.Group();
   group.add(large);
   large.name = "untargeted-large-cargo";
@@ -364,27 +366,23 @@ function create() {
       secondLeaflet.computeBoundingBox();
       secondLeaflet.computeBoundingSphere();
       let lipidIndex = 0;
-      for (let i = 0; i < lipidRows; i++)
+      for (let i = 0; i < lipidRows; i++) {
+        const x = -1.02 + (i / (lipidRows - 1)) * 2.04,
+          r = sleeveRadius(x);
         for (let j = 0; j < lipidAngles; j++) {
-          const x = -1.02 + (i / (lipidRows - 1)) * 2.04,
-            a = 0.75 + (j / (lipidAngles - 1)) * (Math.PI * 2 - 1.5),
-            r = sleeveRadius(x);
+          const a = 0.75 + (j / (lipidAngles - 1)) * (Math.PI * 2 - 1.5);
           radial.set(0, Math.sin(a), Math.cos(a));
           for (let side = 0; side < 2; side++) {
             const radius = r + side * 0.047;
-            lipidTemp.position.set(
-              x,
-              radius * Math.sin(a),
-              radius * Math.cos(a),
-            );
+            lipidTemp.position.set(x, radius * radial.y, radius * radial.z);
             lipidTemp.quaternion.identity();
             lipidTemp.scale.setScalar(0.022);
             lipidTemp.updateMatrix();
             poreHeads.setMatrixAt(lipidIndex, lipidTemp.matrix);
             lipidTemp.position.set(
               x + (side ? -0.009 : 0.009),
-              (r + 0.0235) * Math.sin(a),
-              (r + 0.0235) * Math.cos(a),
+              (r + 0.0235) * radial.y,
+              (r + 0.0235) * radial.z,
             );
             lipidTemp.quaternion.setFromUnitVectors(up, radial);
             lipidTemp.scale.set(0.008, 0.035, 0.008);
@@ -392,6 +390,7 @@ function create() {
             poreTails.setMatrixAt(lipidIndex++, lipidTemp.matrix);
           }
         }
+      }
       for (const item of [poreHeads, poreTails]) {
         item.instanceMatrix.needsUpdate = true;
         item.computeBoundingBox();
@@ -438,14 +437,19 @@ function create() {
       lastGate = gate;
     }
     // Small solutes move through sleeve, always outside compressed ER.
+    let smallSoluteCompleted = 0;
     for (let i = 0; i < small.length; i++) {
       const t =
         i === 0
           ? ease(p, 0.16, 0.41)
           : ease(p, 0.5 + i * 0.035, 0.78 + i * 0.06);
-      const late = i > 0 && restricted;
-      const x = late ? Math.min(-1.65, -3.3 + 6.5 * t) : -3.3 + 6.5 * t;
-      small[i].position.set(x, 0.43 + (i % 2) * 0.04, 0.38 - (i % 2) * 0.05);
+      // Fan out only beyond the sleeve, preserving transit and exit timing.
+      const x = -3.3 + 6.5 * t,
+        spacing = 0.07 * Math.max(0, Math.abs(x) - 1.2) ** 2,
+        queued = x + (1.5 - i) * spacing;
+      small[i].position.x =
+        restricted && i > 0 ? Math.min(-1.65 - 0.3 * (i - 1), queued) : queued;
+      if (small[i].position.x > 1.2) smallSoluteCompleted++;
     }
     // This untargeted bulky probe remains excluded even in the open model.
     const approach = ease(p, 0.25, 0.53),
@@ -469,7 +473,7 @@ function create() {
       callose: gate,
       neckRadius,
       largeUntargetedCargoPasses: false,
-      smallSoluteCompleted: small.filter((o) => o.position.x > 1.2).length,
+      smallSoluteCompleted,
     };
   }
   update(0);

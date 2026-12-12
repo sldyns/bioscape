@@ -15,15 +15,8 @@ import {
   addCristaJunction,
   addCristaRim,
   assignCristaRegion,
+  sampledProfile,
 } from "./cristaDetails.js";
-const colors = {
-  outer: "#b68b73",
-  inner: "#d2aa78",
-  edge: "#ead1a7",
-  protein: "#a494b5",
-  matrix: "#b3b7a0",
-  dna: "#8f9f91",
-};
 const folds = [-0.56, -0.39, -0.19, 0.02, 0.2, 0.4, 0.57];
 function foldHeight(y, a) {
   return folds.reduce(
@@ -45,20 +38,20 @@ function bean(t, a, inner = false) {
   const r = inner ? INNER_SCALE : 1,
     outerY = Math.cos(t) * 0.8,
     y = outerY * r,
-    w = Math.sin(t) * 0.385,
+    st = Math.sin(t),
+    sa = Math.sin(a),
+    w = st * 0.385,
     shift = 0.12 * (1 - (outerY * outerY) / 0.64);
   // Inset all three axes: the membranes must remain separate at the poles too.
   const x = (Math.cos(a) * w + shift) * r;
-  let z = Math.sin(a) * w * 0.82 * r;
+  let z = sa * w * 0.82 * r;
   // One continuous inner membrane: crests and their two flanks enclose crista lumen.
-  if (inner && a >= Math.PI)
-    z +=
-      foldHeight(y, a) * 0.3 * Math.max(0, -Math.sin(a)) ** 1.7 * Math.sin(t);
+  if (inner && sa < 0) z += foldHeight(y, a) * 0.3 * (-sa) ** 1.7 * st;
   return V(x, y, z);
 }
 function membrane(g, inner) {
   const id = inner ? "cristae" : "mitoOuter",
-    color = inner ? colors.inner : colors.outer;
+    color = inner ? "#d2aa78" : "#b68b73";
   for (const front of [false, true])
     mesh(
       g,
@@ -71,18 +64,18 @@ function membrane(g, inner) {
           ).toArray(),
         112,
         144,
+        true,
       ),
       color,
       id,
       { cap: front },
     );
   const rim = [];
-  for (let i = 0; i <= 160; i++) {
-    const a = (i / 160) * TAU,
-      t = Math.acos(Math.cos(a));
-    rim.push(bean(t, a < Math.PI ? 0 : Math.PI, inner));
+  for (let i = 0; i < 161; i++) {
+    const a = (i / 161) * TAU;
+    rim.push(bean(a < Math.PI ? a : TAU - a, a < Math.PI ? 0 : Math.PI, inner));
   }
-  const lip = line(g, rim, 0.009, inner ? colors.edge : colors.outer, id);
+  const lip = line(g, rim, 0.009, inner ? "#ead1a7" : color, id, true);
   lip.userData.cutOnly = true;
   if (!inner) {
     for (const front of [false, true])
@@ -91,20 +84,22 @@ function membrane(g, inner) {
           a = (front ? 0 : Math.PI) + 0.25 + Math.floor(i / 10) * 1.05,
           p = bean(t, a);
         const channel = new THREE.TorusGeometry(0.018, 0.005, 6, 16);
+        // ∂bean/∂a × ∂bean/∂t accounts for the bent axis and flattened depth.
+        const x = Math.cos(a) * Math.sin(t);
         const normal = V(
-          Math.cos(a) * Math.sin(t),
-          Math.cos(t) * 0.4,
-          Math.sin(a) * Math.sin(t),
+          x,
+          ((0.385 + 0.24 * x) * Math.cos(t)) / 0.8,
+          (Math.sin(a) * Math.sin(t)) / 0.82,
         ).normalize();
         channel.applyQuaternion(
           new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), normal),
         );
-        channel.translate(...p.toArray());
+        channel.translate(p.x, p.y, p.z);
         mesh(g, channel, "#967d6d", id, { cap: front });
       }
   }
 }
-function synthase(g, base = V(0, 0, 0), scale = 1) {
+function synthase(g, base, scale) {
   const sub = new THREE.Group();
   sub.position.copy(base);
   sub.scale.setScalar(scale);
@@ -476,18 +471,18 @@ function enlargedCristae(g) {
     [0.19, 0.018],
   ];
   const fold = (center) => lobe.map(([dy, depth]) => V(0, center + dy, depth));
-  const curve = new THREE.CatmullRomCurve3([
+  const points = [
     V(0, -0.85, 0),
     ...fold(-0.28),
     V(0, 0.035, 0),
     ...fold(0.35),
     V(0, 0.85, 0),
-  ]);
+  ];
   // Each longitudinal row reuses its cross-section samples on both leaflets.
-  const profile = new Map();
+  const profile = sampledProfile(points);
+  const spans = points.length - 1;
   function point(x, v) {
-    if (!profile.has(v)) profile.set(v, curve.getPoint(v));
-    const p = profile.get(v);
+    const p = profile(v);
     const upper = v > 0.5;
     // The uncut ends of both lamellae rejoin the same boundary membrane.
     const envelope =
@@ -532,7 +527,7 @@ function enlargedCristae(g) {
   // Reassign the existing triangles at the bases and crests. An exposed cut
   // edge and the two leaflets retain the same anatomical owner.
   function region(x, v) {
-    const phase = (v * (curve.points.length - 1)) % 14;
+    const phase = (v * spans) % 14;
     if (x < 0.16 && Math.abs(phase - 7) <= 1.65) return "cristaRim";
     if (
       x < 0.12 &&
@@ -585,10 +580,7 @@ function enlargedCristae(g) {
   for (const crest of [7, 21])
     for (const x of [-0.63, -0.39, -0.15, 0.09])
       for (const flank of [-0.48, 0.48]) {
-        const { center, normal } = frame(
-          x,
-          (crest + flank) / (curve.points.length - 1),
-        );
+        const { center, normal } = frame(x, (crest + flank) / spans);
         const stem = mesh(
           g,
           new THREE.CylinderGeometry(0.011, 0.018, 0.066, 8),
@@ -654,7 +646,6 @@ function crestSynthase(g, fold, angle, scale) {
   const normal = along.cross(across).normalize();
   const complex = synthase(g, bean(t, angle, true), scale);
   complex.quaternion.setFromUnitVectors(V(0, 0, 1), normal);
-  return complex;
 }
 function circularDNA(g, id = "mitoDNA", scale = 1, offset = V(0, 0, 0)) {
   const point = (t, k) => {
@@ -682,7 +673,7 @@ function circularDNA(g, id = "mitoDNA", scale = 1, offset = V(0, 0, 0)) {
   for (let k = 0; k < 2; k++) {
     const pts = [];
     for (let i = 0; i < 320; i++) pts.push(point(i / 320, k));
-    line(g, pts, 0.013 * scale, k ? "#c3ae86" : colors.dna, id, true);
+    line(g, pts, 0.013 * scale, k ? "#c3ae86" : "#8f9f91", id, true);
   }
   if (scale >= 1)
     for (let i = 0; i < 240; i++) {
@@ -721,7 +712,7 @@ function contents(g, includeDNA = true) {
               ),
             ),
           [0.016, 0.013, 0.015],
-          (k + row) % 3 ? colors.matrix : "#c5bda1",
+          (k + row) % 3 ? "#b3b7a0" : "#c5bda1",
           "matrix",
         );
     }
@@ -757,33 +748,27 @@ export function mergeMitochondrion(g, map = (id) => id) {
   const bins = new Map();
   g.traverse((o) => {
     if (!o.isMesh) return;
-    const id = map(o.userData.hitId),
-      key =
-        id +
-        o.material.color.getHexString() +
-        !!o.userData.cap +
-        !!o.userData.cutOnly;
+    const { hitId, cap = false, cutOnly = false } = o.userData;
+    const id = map(hitId),
+      color = o.material.color,
+      key = id + color.getHexString() + cap + cutOnly;
     if (!bins.has(key))
       bins.set(key, {
         id,
-        color: o.material.color.clone(),
-        cap: !!o.userData.cap,
-        cutOnly: !!o.userData.cutOnly,
+        color,
+        flags: { cap, cutOnly },
         meshes: [],
       });
     bins.get(key).meshes.push(o);
   });
   const result = new THREE.Group();
   for (const b of bins.values()) {
-    mesh(result, mergeWorldGeometry(b.meshes), b.color, b.id, {
-      cap: b.cap,
-      cutOnly: b.cutOnly,
-    });
+    mesh(result, mergeWorldGeometry(b.meshes), b.color, b.id, b.flags);
+    for (const o of b.meshes) {
+      o.geometry.dispose();
+      o.material.dispose();
+    }
   }
-  g.traverse((o) => {
-    o.geometry?.dispose();
-    o.material?.dispose();
-  });
   return result;
 }
 export function mitochondriaDetail(id) {

@@ -1,6 +1,5 @@
 import * as THREE from "three";
-const TAU = Math.PI * 2,
-  V = (x, y, z) => new THREE.Vector3(x, y, z);
+const TAU = Math.PI * 2;
 function add(g, geo, color, id) {
   const m = new THREE.Mesh(
     geo,
@@ -21,14 +20,19 @@ function ball(g, p, s, color, id) {
   m.scale.set(...s);
   return m;
 }
-function tube(g, points, r, color, id) {
+function tube(
+  g,
+  points,
+  r,
+  color,
+  id,
+  steps = Math.max(32, points.length * 2),
+) {
   return add(
     g,
     new THREE.TubeGeometry(
-      new THREE.CatmullRomCurve3(
-        points.map((p) => (p.isVector3 ? p : V(...p))),
-      ),
-      Math.max(32, points.length * 2),
+      new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))),
+      steps,
       r,
       8,
       false,
@@ -38,10 +42,10 @@ function tube(g, points, r, color, id) {
   );
 }
 function ring(g, r, y, t, color) {
-  const pts = [];
-  for (let i = 0; i <= 80; i++)
-    pts.push([Math.cos((i / 80) * TAU) * r, y, Math.sin((i / 80) * TAU) * r]);
-  tube(g, pts, t, color, "nuclearPores");
+  const geo = new THREE.TorusGeometry(r, t, 8, 162);
+  geo.rotateX(Math.PI / 2);
+  geo.translate(0, y, 0);
+  add(g, geo, color, "nuclearPores");
 }
 export function poreComplex() {
   const g = new THREE.Group(),
@@ -49,10 +53,15 @@ export function poreComplex() {
   // Eight repeated spokes support the cytoplasmic, inner and nuclear rings.
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * TAU;
+    const spoke = (r, y, angle = a) => [
+      Math.cos(angle) * r,
+      y,
+      Math.sin(angle) * r,
+    ];
     for (const y of [-0.28, 0, 0.28]) {
       const m = ball(
         g,
-        [Math.cos(a) * 0.7, y, Math.sin(a) * 0.7],
+        spoke(0.7, y),
         [0.22, 0.115, 0.18],
         y === 0 ? "#9c8fb7" : "#b49dc5",
         id,
@@ -60,23 +69,16 @@ export function poreComplex() {
       m.rotation.y = -a;
       tube(
         g,
-        [
-          [Math.cos(a) * 0.49, y, Math.sin(a) * 0.49],
-          [Math.cos(a) * 0.72, y, Math.sin(a) * 0.72],
-          [Math.cos(a) * 0.89, y, Math.sin(a) * 0.89],
-        ],
+        [spoke(0.49, y), spoke(0.72, y), spoke(0.89, y)],
         0.055,
         "#c6b3d3",
         id,
+        1,
       );
     }
     tube(
       g,
-      [
-        [Math.cos(a) * 0.72, -0.29, Math.sin(a) * 0.72],
-        [Math.cos(a) * 0.79, 0, Math.sin(a) * 0.79],
-        [Math.cos(a) * 0.72, 0.29, Math.sin(a) * 0.72],
-      ],
+      [spoke(0.72, -0.29), spoke(0.79, 0), spoke(0.72, 0.29)],
       0.062,
       "#a28bb9",
       id,
@@ -84,13 +86,9 @@ export function poreComplex() {
     tube(
       g,
       [
-        [Math.cos(a) * 0.72, 0.34, Math.sin(a) * 0.72],
-        [Math.cos(a + 0.09) * 0.84, 0.6, Math.sin(a + 0.09) * 0.84],
-        [
-          Math.cos(a + 0.18) * 0.99,
-          0.83 + (i % 3) * 0.055,
-          Math.sin(a + 0.18) * 0.99,
-        ],
+        spoke(0.72, 0.34),
+        spoke(0.84, 0.6, a + 0.09),
+        spoke(0.99, 0.83 + (i % 3) * 0.055, a + 0.18),
       ],
       0.024,
       "#c5b5d0",
@@ -98,11 +96,7 @@ export function poreComplex() {
     );
     tube(
       g,
-      [
-        [Math.cos(a) * 0.7, -0.34, Math.sin(a) * 0.7],
-        [Math.cos(a) * 0.5, -0.73, Math.sin(a) * 0.5],
-        [Math.cos(a) * 0.29, -1.02, Math.sin(a) * 0.29],
-      ],
+      [spoke(0.7, -0.34), spoke(0.5, -0.73), spoke(0.29, -1.02)],
       0.022,
       "#a891bc",
       id,
@@ -112,11 +106,7 @@ export function poreComplex() {
     for (let j = 0; j <= 24; j++) {
       const t = j / 24,
         r = 0.52 * (1 - t) + 0.055;
-      pts.push([
-        Math.cos(a + t * 2.3) * r,
-        Math.sin(t * TAU + i) * 0.11,
-        Math.sin(a + t * 2.3) * r,
-      ]);
+      pts.push(spoke(r, Math.sin(t * TAU + i) * 0.11, a + t * 2.3));
     }
     tube(g, pts, 0.012, "#c8a9be", id);
   }

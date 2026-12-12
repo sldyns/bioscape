@@ -133,7 +133,6 @@ export function transcriptionDetail(k, parent, { x0, x1, y, radius = 0.18 }) {
     b = new THREE.Vector3(),
     c = new THREE.Vector3(),
     d = new THREE.Vector3(),
-    direction = new THREE.Vector3(),
     up = new THREE.Vector3(0, 1, 0);
   function inst(geo, mat, count, name) {
     const m = new THREE.InstancedMesh(geo, mat, count);
@@ -156,10 +155,10 @@ export function transcriptionDetail(k, parent, { x0, x1, y, radius = 0.18 }) {
     rnaBases = inst(k.sphere, k.material("#dfbe94"), rnaN, "RNA-nucleotides");
   const polymerase = bacterialPolymerase(k, parent);
   function segment(mesh, i, start, end, r) {
-    d.copy(end).sub(start);
+    const length = d.subVectors(end, start).length();
     temp.position.copy(start).add(end).multiplyScalar(0.5);
-    temp.quaternion.setFromUnitVectors(up, direction.copy(d).normalize());
-    temp.scale.set(r, Math.max(0.00001, d.length()), r);
+    temp.quaternion.setFromUnitVectors(up, d.divideScalar(length || 1));
+    temp.scale.set(r, Math.max(0.00001, length), r);
     temp.updateMatrix();
     mesh.setMatrixAt(i, temp.matrix);
   }
@@ -182,7 +181,7 @@ export function transcriptionDetail(k, parent, { x0, x1, y, radius = 0.18 }) {
       y + Math.sin(angle) * openedRadius,
       -Math.cos(angle) * openedRadius + w * 0.1,
     );
-    return out;
+    return w;
   }
   function rnaPoint(t, center, length, out) {
     const s = t * length;
@@ -191,7 +190,6 @@ export function transcriptionDetail(k, parent, { x0, x1, y, radius = 0.18 }) {
       y + 0.1 + 0.62 * s + 0.07 * Math.sin(s * 6),
       0.2 + 0.12 * Math.sin(s * 4),
     );
-    return out;
   }
   const dnaMeshes = [...rails, ...phosphates, ...bases],
     rnaMeshes = [rna, rnaBases];
@@ -218,21 +216,26 @@ export function transcriptionDetail(k, parent, { x0, x1, y, radius = 0.18 }) {
       !Object.is(opening, previousDnaOpening)
     ) {
       for (let strand = 0; strand < 2; strand++) {
-        point(x0 + ((x1 - x0) * 0) / n, strand, center, opening, a);
+        point(x0, strand, center, opening, a);
         for (let i = 0; i < n; i++) {
           point(x0 + ((x1 - x0) * (i + 1)) / n, strand, center, opening, b);
           segment(rails[strand], i, a, b, 0.029);
           a.copy(b);
         }
-        for (let i = 0; i < pairs; i++) {
-          const x = x0 + ((x1 - x0) * (i + 0.5)) / pairs;
-          point(x, strand, center, opening, a);
-          point(x, 1 - strand, center, opening, b);
-          bead(phosphates[strand], i, a, 0.041);
-          c.copy(a).lerp(b, 0.46);
-          const w = opening * Math.max(0, 1 - Math.abs(x - center) / 0.5);
-          c.lerp(a, 0.7 * w);
-          segment(bases[strand], i, a, c, 0.022);
+      }
+      // Sample each base pair once. Both strands share the same two endpoints.
+      for (let i = 0; i < pairs; i++) {
+        const x = x0 + ((x1 - x0) * (i + 0.5)) / pairs;
+        const w = point(x, 0, center, opening, a);
+        point(x, 1, center, opening, b);
+        for (let strand = 0; strand < 2; strand++) {
+          const start = strand ? b : a,
+            end = strand ? a : b;
+          bead(phosphates[strand], i, start, 0.041);
+          c.copy(start)
+            .lerp(end, 0.46)
+            .lerp(start, 0.7 * w);
+          segment(bases[strand], i, start, c, 0.022);
         }
       }
       updateBounds(dnaMeshes);

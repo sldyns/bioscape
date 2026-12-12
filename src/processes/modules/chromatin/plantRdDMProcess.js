@@ -1,5 +1,5 @@
 import { THREE, sceneKit, clamp, ease, bilingual as B } from "../../kit.js";
-import { dynamicTube, moveSegment, rightHandedDuplex } from "./geometry.js";
+import { strandTube, moveSegment, rightHandedDuplex } from "./geometry.js";
 import {
   duplexDetails,
   nucleotideDetails,
@@ -38,7 +38,7 @@ function create() {
     detail.sugars.name = `${name}-sugars`;
     detail.phosphates.name = `${name}-phosphates`;
     for (let strand = 0; strand < 2; strand++) {
-      const tube = dynamicTube(group, dnaMat, 200, 0.038);
+      const tube = strandTube(group, dnaMat, 200, 0.038);
       tube.mesh.name = `${name}-DNA-${strand === 0 ? "A" : "B"}`;
       tube.update(strand === 0 ? duplex.sampleA : duplex.sampleB);
     }
@@ -251,7 +251,7 @@ function create() {
   const rails = [];
   for (let fragment = 0; fragment < 2; fragment++)
     for (let strand = 0; strand < 2; strand++) {
-      const rail = dynamicTube(
+      const rail = strandTube(
         group,
         strand === 0 ? rnaMat : complementMat,
         75,
@@ -263,7 +263,7 @@ function create() {
   const basePairs = [];
   for (let i = 0; i < 48; i++)
     basePairs.push(k.mesh(k.cylinder, k.material("#c7b998")));
-  const scaffold = dynamicTube(group, rnaMat, 110, 0.04);
+  const scaffold = strandTube(group, rnaMat, 110, 0.04);
   const matchBars = [];
   for (let i = 0; i < 24; i++)
     matchBars.push(k.mesh(k.cylinder, k.material("#beb090")));
@@ -351,36 +351,36 @@ function create() {
     b.set(x, -0.96, 0.17);
     moveSegment(matchBars[i], a, b, 0.012, scratch);
   }
+  // Only the context label is fixed. update(0) fills the other positions
+  // directly from their targets before the scene is returned.
   const labels = [
+    k.label([], "Pol IV · 来源位点", "Pol IV · source locus", 9),
+    k.label([], "RDR2 · 与 Pol IV 耦合", "RDR2 · coupled to Pol IV", 7),
+    k.label([], "DCL3 · 切割", "DCL3 · cleavage", 8),
+    k.label([], "AGO4 · 24 nt 引导链", "AGO4 · 24-nt guide", 10),
+    k.label([], "Pol V", "Pol V", 7),
     k.label(
-      [-3.38, 2.75, 0.1],
-      "Pol IV · 来源位点",
-      "Pol IV · source locus",
-      9,
-    ),
-    k.label(
-      [-2.85, 0.4, 0.1],
-      "RDR2 · 与 Pol IV 耦合",
-      "RDR2 · coupled to Pol IV",
-      7,
-    ),
-    k.label([-0.7, 2.1, 0.1], "DCL3 · 切割", "DCL3 · cleavage", 8),
-    k.label([0.9, 2.3, 0.1], "AGO4 · 24 nt 引导链", "AGO4 · 24-nt guide", 10),
-    k.label([3.6, -0.8, 0.1], "Pol V", "Pol V", 7),
-    k.label(
-      [2.1, -2.52, 0.1],
+      [],
       "靶 DNA · 胞嘧啶甲基化",
       "Target DNA · cytosine methylation",
       10,
     ),
-    k.label([2.1, -0.9, 0.25], "支架 RNA 5′ → 3′", "Scaffold RNA 5′ → 3′", 6),
+    k.label([], "支架 RNA 5′ → 3′", "Scaffold RNA 5′ → 3′", 6),
     k.label(
       [-2.9, -1.62, 0],
       "拟南芥细胞核 · 经典 RdDM",
       "Arabidopsis nucleus · canonical RdDM",
       2,
     ),
-    k.label([2.5, -0.08, 0.2], "DRM2", "DRM2", 7),
+    k.label([], "DRM2", "DRM2", 7),
+  ];
+  const targets = [
+    polIV.children[0].children[2],
+    rdr.children[0].children[1],
+    jaws[0].children[0],
+    ago.children[0].children[2],
+    polV.children[0].children[2],
+    base,
   ];
   labels[7].annotationKind = "context";
   function update(value, parameters = {}) {
@@ -406,13 +406,14 @@ function create() {
     for (let f = 0; f < 2; f++)
       for (let s = 0; s < 2; s++) {
         const rail = rails[f * 2 + s];
-        rail.update((t, out) => fragmentSample(t, out, f, s));
+        const sample = (t, out) => fragmentSample(t, out, f, s);
+        rail.update(sample);
         const growth = s === 0 ? pol : ds;
         rail.mesh.visible = growth > 0 && !(f === 1 && s === 1 && load > 0.98);
         const portion = clamp(growth * 2 - (s === 0 ? f : 1 - f));
         rnaDetails[f * 2 + s].root.visible = rail.mesh.visible;
         rnaDetails[f * 2 + s].update(
-          (t, out) => fragmentSample(t, out, f, s),
+          sample,
           portion,
           s === 1,
           s === 0 ? -1 : 1,
@@ -454,20 +455,8 @@ function create() {
     methylGroup.visible = active && p > 0.89;
     const markCount = methylGroup.visible ? 1 : 0;
     // Name the actual rendered domains/strands; the label layer places text.
-    polIV.children[0].children[2]
-      .getWorldPosition(scratch)
-      .toArray(labels[0].position);
-    rdr.children[0].children[1]
-      .getWorldPosition(scratch)
-      .toArray(labels[1].position);
-    jaws[0].children[0].getWorldPosition(scratch).toArray(labels[2].position);
-    ago.children[0].children[2]
-      .getWorldPosition(scratch)
-      .toArray(labels[3].position);
-    polV.children[0].children[2]
-      .getWorldPosition(scratch)
-      .toArray(labels[4].position);
-    base.getWorldPosition(scratch).toArray(labels[5].position);
+    for (let i = 0; i < targets.length; i++)
+      targets[i].getWorldPosition(scratch).toArray(labels[i].position);
     sampleScaffold(0.5, scratch).toArray(labels[6].position);
     drm.children[0].children[2]
       .getWorldPosition(scratch)

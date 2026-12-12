@@ -466,6 +466,56 @@ for (const id of Object.keys(children)) {
   });
 }
 model.cell.updateMatrixWorld(true);
+{
+  // Probe both leaflets along cell radii, using the transferred meshes.
+  const [proteins] = model.parts.membraneProteins;
+  const [sugars] = model.parts.glycans;
+  const faces = model.parts.bilayer.filter(
+    (o) => !o.isInstancedMesh && !o.userData.cap && !o.userData.cutOnly,
+  );
+  const probe = new THREE.Raycaster();
+  function leaflets(p) {
+    probe.ray.direction.copy(p).normalize();
+    const hits = probe.intersectObjects(faces);
+    assert.equal(hits.length, 2);
+    return hits.map((hit) => hit.distance);
+  }
+  const protein = new THREE.Mesh(proteins.geometry);
+  protein.material.side = THREE.DoubleSide;
+  for (let i = 0; i < proteins.count; i++) {
+    proteins.getMatrixAt(i, protein.matrixWorld);
+    const p = new THREE.Vector3().setFromMatrixPosition(protein.matrixWorld);
+    const [inner, outer] = leaflets(p);
+    const [entry, exit] = probe.intersectObject(protein);
+    assert(entry.distance < inner && outer < exit.distance, `protein ${i}`);
+  }
+  protein.material.dispose();
+
+  // Split merged sugar chains by triangle connectivity, independent of tessellation.
+  const { position } = sugars.geometry.attributes;
+  const indices = sugars.geometry.index.array;
+  const parent = Array.from({ length: position.count }, (_, i) => i);
+  const root = (i) => (parent[i] === i ? i : root(parent[i]));
+  for (let i = 0; i < indices.length; i += 3) {
+    const id = root(indices[i]);
+    parent[root(indices[i + 1])] = parent[root(indices[i + 2])] = id;
+  }
+  const chains = new Map();
+  for (let i = 0; i < position.count; i++) {
+    const p = new THREE.Vector3().fromBufferAttribute(position, i);
+    const id = root(i),
+      chain = chains.get(id) ?? { start: p, end: p };
+    if (p.lengthSq() < chain.start.lengthSq()) chain.start = p;
+    if (p.lengthSq() > chain.end.lengthSq()) chain.end = p;
+    chains.set(id, chain);
+  }
+  assert(proteins.count && chains.size);
+  for (const { start, end } of chains.values()) {
+    const [inner, outer] = leaflets(start);
+    assert(inner < start.length() && start.length() < outer, "glycan root");
+    assert(end.length() > leaflets(end)[1], "glycan must extend outward");
+  }
+}
 const boxes = Object.entries(model.groups)
   .filter(([id]) => !["membrane", "cytoplasm", "cytoskeleton"].includes(id))
   .flatMap(([id, g]) => (id === "mitochondria" ? g.children : [g]))

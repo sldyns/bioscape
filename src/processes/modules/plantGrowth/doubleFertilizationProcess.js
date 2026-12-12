@@ -25,6 +25,17 @@ function create() {
     tubeMat = k.material("#b5a17b");
   // A cutaway ovule is maternal multicellular tissue, not a single generic cell.
   const tissueMats = [k.material("#bec69d"), k.material("#aeba92")];
+  // The opaque bevel ends at z = 0.152. Keep the exact sphere triangles
+  // except those wholly buried beneath it (0.17 - 0.025 * 0.72).
+  const exposed = k.sphere.clone(),
+    faces = exposed.index.array,
+    surface = [];
+  for (let i = 0; i < faces.length; i += 3) {
+    const triangle = faces.subarray(i, i + 3);
+    if (triangle.some((v) => exposed.attributes.position.getZ(v) > -0.72))
+      surface.push(...triangle);
+  }
+  exposed.setIndex(surface);
   const integumentCells = [];
   for (let layer = 0; layer < 2; layer++)
     for (let cell = 0; cell < 28; cell++) {
@@ -33,16 +44,14 @@ function create() {
         ri = 0.96 + layer * 0.17,
         ro = ri + 0.145;
       const shape = new THREE.Shape();
-      for (let j = 0; j <= 8; j++) {
-        const t = a + (j / 8) * span,
-          x = Math.cos(t) * 1.66 * ro,
-          y = Math.sin(t) * 2.36 * ro;
+      // Trace the outer arc forward, then the inner arc in reverse.
+      for (let j = 0; j < 18; j++) {
+        const t = a + (Math.min(j, 17 - j) / 8) * span,
+          radius = j < 9 ? ro : ri,
+          x = Math.cos(t) * 1.66 * radius,
+          y = Math.sin(t) * 2.36 * radius;
         if (j === 0) shape.moveTo(x, y);
         else shape.lineTo(x, y);
-      }
-      for (let j = 8; j >= 0; j--) {
-        const t = a + (j / 8) * span;
-        shape.lineTo(Math.cos(t) * 1.66 * ri, Math.sin(t) * 2.36 * ri);
       }
       shape.closePath();
       const mesh = k.mesh(
@@ -61,11 +70,11 @@ function create() {
       integumentCells.push(mesh);
       const mid = a + span / 2,
         r = (ri + ro) / 2;
-      k.ball(
-        [Math.cos(mid) * 1.66 * r, Math.sin(mid) * 2.36 * r, 0.17],
-        [0.035, 0.05, 0.025],
-        maternal,
-      );
+      k.mesh(exposed, maternal, [
+        Math.cos(mid) * 1.66 * r,
+        Math.sin(mid) * 2.36 * r,
+        0.17,
+      ]).scale.set(0.035, 0.05, 0.025);
     }
   k.ball([0, 0.2, -0.12], [1.38, 2.05, 0.36], sac);
   const spermMembrane = k.material("#c99d84", {
@@ -92,8 +101,7 @@ function create() {
     [0.3, -0.83, 0.47],
     "Central-cell plasma membrane with continuous sperm fusion neck",
   );
-  const egg = eggFusion.mesh,
-    centralCell = centralFusion.mesh;
+  const egg = eggFusion.mesh;
   const synergids = [-1, 1].map((side) =>
     k.ball([side * 0.66, -1.58, 0.12], [0.28, 0.46, 0.22], synergidMat),
   );
@@ -138,13 +146,9 @@ function create() {
     k.ball([-0.075, 0.69, -0.02], 0.05, maternal),
     k.ball([0.075, 0.69, -0.02], 0.05, maternal),
   ];
-  const nuclearTargets = [
-    new THREE.Vector3(-0.17, -0.92, 0.1),
-    new THREE.Vector3(0, 0.57, -0.01),
-  ];
   const spermMarkers = [
-    k.ball([0, 0, 0], 0.055, paternal),
-    k.ball([0, 0, 0], 0.055, paternal),
+    k.ball([-0.17, -0.92, 0.1], 0.055, paternal),
+    k.ball([0, 0.57, -0.01], 0.055, paternal),
   ];
   spermMarkers.forEach(
     (m) => (m.name = "Paternal nuclear contribution after fusion"),
@@ -157,24 +161,20 @@ function create() {
     new THREE.Vector3(0.66, -1.48, 0.15),
   ]);
   tubeMat.side = THREE.DoubleSide;
-  function cutTube(radius) {
-    const g = new THREE.TubeGeometry(path, 80, radius, 16, false),
-      src = g.index.array,
-      pos = g.attributes.position,
-      indices = [];
-    for (let i = 0; i < src.length; i += 3) {
-      const ids = [src[i], src[i + 1], src[i + 2]],
-        ring = Math.floor(ids[0] / 17),
-        center = path.getPoint(Math.min(1, ring / 80));
-      const z = ids.reduce((sum, id) => sum + pos.getZ(id), 0) / 3;
-      if (z <= center.z + 0.015) indices.push(...ids);
-    }
-    g.setIndex(indices);
-    return g;
+  // Keep the same eight complete rear quads per ring for both cut surfaces.
+  const tubeGeometry = new THREE.TubeGeometry(path, 80, 0.145, 16),
+    tubeLumenGeometry = new THREE.TubeGeometry(path, 80, 0.108, 16),
+    tube = k.mesh(tubeGeometry, tubeMat),
+    indices = [],
+    { normal } = tubeGeometry.attributes,
+    src = tubeGeometry.index.array;
+  for (let i = 0; i < src.length; i += 6) {
+    const a = src[i];
+    if (normal.getZ(a) + normal.getZ(a + 1) < 0)
+      indices.push(...src.subarray(i, i + 6));
   }
-  const tubeGeometry = cutTube(0.145),
-    tube = k.mesh(tubeGeometry, tubeMat);
-  const tubeLumenGeometry = cutTube(0.108);
+  tubeGeometry.setIndex(indices);
+  tubeLumenGeometry.setIndex(tubeGeometry.index);
   k.mesh(
     tubeLumenGeometry,
     k.material("#9bae9b", { side: THREE.DoubleSide }),
@@ -183,21 +183,19 @@ function create() {
   tube.name = "Pollen tube open-front wall and lumen";
   const vegetativeNucleus = k.ball([0, 0, 0], [0.06, 0.1, 0.05], maternal);
   const sperm = [new THREE.Group(), new THREE.Group()];
-  const spermShells = [];
+  const spermShells = [],
+    rimGeometry = new THREE.TorusGeometry(0.11, 0.0054, 10, 56);
   for (const cell of sperm) {
     group.add(cell);
     const shell = k.ball([0, 0, 0], 0.12, spermMembrane, cell);
     shell.name = "Separate sperm plasma membrane before plasmogamy";
     const nucleus = k.ball([0, 0, 0], 0.055, paternal, cell);
     nucleus.name = "Paternal nucleus carried by sperm";
-    const rim = k.ring([0, 0, 0.018], 0.11, 0.0054, paternal, cell);
+    const rim = k.mesh(rimGeometry, paternal, [0, 0, 0.018], cell);
     rim.name = "Sperm plasma membrane cut edge";
     spermShells.push([shell, rim]);
   }
-  const sample = new THREE.Vector3();
-  const approach = new THREE.Vector3(),
-    docking = new THREE.Vector3(),
-    entry = new THREE.Vector3();
+  const tip = path.points.at(-1);
   let membranePhase = -1;
   const embryo = new THREE.Group();
   group.add(embryo);
@@ -256,9 +254,11 @@ function create() {
     k.label([-0.5, -1.2, 0.7], "2n 胚的起点", "Origin of the 2n embryo", 3),
     k.label([0.72, 1.65, 0.6], "3n 胚乳谱系", "3n endosperm lineage", 3),
   ];
+  const carrying = labels[4].text;
   function update(value, parameters = {}) {
     const p = clamp(value),
-      arrival = ease(p, 0, 0.3),
+      // Start with enough tube to hold the three bodies in single file.
+      arrival = 0.25 + 0.75 * ease(p, 0, 0.3),
       release = ease(p, 0.3, 0.45),
       development = ease(p, 0.82, 1),
       swapped = parameters.assignment === "frontCentral";
@@ -272,47 +272,37 @@ function create() {
         );
       membranePhase = nextMembranePhase;
     }
-    tubeGeometry.setDrawRange(
-      0,
-      Math.max(3, Math.floor((arrival * tubeGeometry.index.count) / 3) * 3),
-    );
-    tubeLumenGeometry.setDrawRange(
-      0,
-      Math.max(
-        3,
-        Math.floor((arrival * tubeLumenGeometry.index.count) / 3) * 3,
-      ),
-    );
-    path.getPoint(Math.max(0, arrival - 0.07), sample);
-    vegetativeNucleus.position.copy(sample);
-    vegetativeNucleus.position.z += 0.09;
+    // TubeGeometry samples equal arc lengths. Reveal whole rings and
+    // move the contents by that same measure, including around the bend.
+    const count = Math.floor(arrival * 80) * 48;
+    tubeGeometry.setDrawRange(0, count);
+    tubeLumenGeometry.setDrawRange(0, count);
+    path.getPointAt(arrival - 0.06, vegetativeNucleus.position);
     vegetativeNucleus.visible = p < 0.31;
     filiform.forEach((g, i) => {
       g.visible = i === 0 || p < 0.63;
     });
+    // Approach, docking and entry lie on the same surface normal.
+    const offset =
+        0.195 - 0.075 * ease(p, 0.45, 0.49) - 0.21 * ease(p, 0.515, 0.56),
+      fusion = ease(p, 0.56, 0.72);
     sperm.forEach((m, i) => {
       const eggTarget = (i === 0) !== swapped;
       const targetIndex = eggTarget ? 0 : 1;
       const surface = eggTarget ? eggFusion : centralFusion;
-      approach.copy(surface.contact).addScaledVector(surface.normal, 0.195);
-      docking.copy(surface.contact).addScaledVector(surface.normal, 0.12);
-      entry.copy(surface.contact).addScaledVector(surface.normal, -0.09);
-      if (p < 0.3) {
-        path.getPoint(Math.max(0, arrival - 0.13 - 0.07 * i), sample);
-        m.position.copy(sample);
-      } else {
-        path.getPoint(0.87 - 0.07 * i, sample);
-        m.position.lerpVectors(sample, approach, release);
-        if (p >= 0.45)
-          m.position.lerpVectors(approach, docking, ease(p, 0.45, 0.49));
-        if (p >= 0.515)
-          m.position.lerpVectors(docking, entry, ease(p, 0.515, 0.56));
-        if (p >= 0.56)
-          m.position.lerpVectors(
-            entry,
-            nuclearTargets[targetIndex],
-            ease(p, 0.56, 0.72),
-          );
+      const lag = 0.12 + i * 0.1,
+        distance = arrival + 0.5 * release - lag,
+        discharged = clamp((distance - 1) / (0.5 - lag));
+      // Keep each shell inside the lumen until it passes the tip.
+      m.scale.setScalar(0.8 + 0.2 * discharged);
+      if (distance < 1) path.getPointAt(distance, m.position);
+      else {
+        m.position
+          .copy(surface.contact)
+          .addScaledVector(surface.normal, offset);
+        if (p < 0.45) m.position.lerp(tip, 1 - discharged);
+        else if (fusion > 0)
+          m.position.lerp(spermMarkers[targetIndex].position, fusion);
       }
       m.visible = p < 0.72;
       spermShells[i].forEach((shell) => {
@@ -325,12 +315,8 @@ function create() {
       0.22,
     );
     synergids[1].visible = p < 0.63;
-    eggNucleus.visible = p < 0.9;
+    egg.visible = eggNucleus.visible = p < 0.9;
     centralNucleus.visible = p < 0.86;
-    egg.visible = p < 0.9;
-    centralCell.visible = true;
-    spermMarkers[0].position.copy(nuclearTargets[0]);
-    spermMarkers[1].position.copy(nuclearTargets[1]);
     spermMarkers.forEach((m) => (m.visible = p >= 0.72 && p < 0.86));
     maternalMarks.forEach((m) => {
       m.visible = p < 0.86;
@@ -341,26 +327,21 @@ function create() {
       m.scale.setScalar(0.17 * (0.7 + 0.3 * development));
       m.position.x = [-0.45, 0.45, 0, 0][i] * (0.7 + 0.3 * development);
     });
-    labels[1].active = p < 0.72;
-    labels[2].active = p < 0.72;
+    labels[1].active = labels[2].active = p < 0.72;
     labels[3].active = p < 0.63;
     labels[4].active = p < 0.48;
     labels[4].text =
       release === 0
-        ? b("花粉管携带两个精细胞", "Pollen tube carries two sperm")
+        ? carrying
         : release < 1
           ? b("花粉管 · 释放两个精细胞", "Pollen tube · releasing two sperm")
           : b("花粉管 · 已释放两个精细胞", "Pollen tube · both sperm released");
-    labels[5].active = p >= 0.72;
-    labels[6].active = p >= 0.72;
+    labels[5].active = labels[6].active = p >= 0.72;
     anchorLabel(labels[0], integumentCells[18], group);
     anchorLabel(labels[1], centralNucleus, group);
     anchorLabel(labels[2], egg, group, 8 * 49 + 24);
     anchorLabel(labels[3], synergids[1], group);
-    const tubeIndex = tubeGeometry.index.getX(
-      Math.max(0, Math.floor(tubeGeometry.drawRange.count / 2)),
-    );
-    anchorLabel(labels[4], tube, group, tubeIndex);
+    anchorLabel(labels[4], tube, group, tubeGeometry.index.getX(count / 2));
     anchorLabel(labels[5], p < 0.9 ? eggNucleus : embryo.children[0], group);
     anchorLabel(labels[6], p < 0.86 ? centralNucleus : endosperm[0], group);
     group.userData = {

@@ -141,19 +141,15 @@ export function rodChannel(k) {
   wall.name = "plasma-membrane-with-cng-aperture";
   const headMaterial = k.material("#c4c8ba");
   const heads = new THREE.InstancedMesh(k.sphere, headMaterial, 68);
-  const node = new THREE.Object3D();
+  const head = new THREE.Matrix4().makeScale(0.029, 0.029, 0.029);
   let index = 0;
   for (const z of [-half, half])
     for (let j = 0; j < 17; j++)
       for (const [x, y] of [
         [-1.12, -1.33 + j * 0.165],
         [-1.04 + j * 0.126, -1.38],
-      ]) {
-        node.position.set(x, y, z);
-        node.scale.setScalar(0.029);
-        node.updateMatrix();
-        heads.setMatrixAt(index++, node.matrix);
-      }
+      ])
+        heads.setMatrixAt(index++, head.setPosition(x, y, z));
   heads.computeBoundingBox();
   heads.computeBoundingSphere();
   plasma.add(heads);

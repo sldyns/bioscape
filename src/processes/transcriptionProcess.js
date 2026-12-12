@@ -165,9 +165,10 @@ function create() {
   const temp = new THREE.Object3D();
   const a = new THREE.Vector3(),
     b = new THREE.Vector3(),
-    c = new THREE.Vector3();
+    c = new THREE.Vector3(),
+    d = new THREE.Vector3();
   const direction = new THREE.Vector3();
-  const up = new THREE.Vector3(0, 1, 0);
+  const up = temp.up;
   const putSegment = (mesh, i, from, to, radius) => {
     temp.position.copy(from).add(to).multiplyScalar(0.5);
     direction.subVectors(to, from);
@@ -186,20 +187,19 @@ function create() {
   };
   let center = -1.8,
     opening = 0;
-  const dnaPoint = (x, strand, out) => {
+  const dnaPair = (x) => {
     const phase = ((x - center) / 0.9) * TAU;
     const local = Math.abs(x - center) / 0.85;
     const w = local < 1 ? opening * smooth(1 - local) : 0;
-    const sign = strand ? 1 : -1;
     const radius = 0.34 * (1 - w) + 0.55 * w;
     // Unwind in a shared frame while preserving opposite strand identities.
     // Cartesian interpolation could collapse the two rails at adverse phases.
     const angle = phase * (1 - w);
-    return out.set(
-      x,
-      sign * radius * Math.cos(angle),
-      sign * radius * Math.sin(angle) + w * 0.16,
-    );
+    const y = radius * Math.cos(angle),
+      z = radius * Math.sin(angle);
+    a.set(x, -y, -z + w * 0.16);
+    b.set(x, y, z + w * 0.16);
+    return w;
   };
   const rnaPoint = (t, length, release, out) => {
     // t starts at the 3′ active end. The older 5′ end travels out of the cleft.
@@ -231,30 +231,31 @@ function create() {
       -departure * 0.35,
     );
     factors.scale.setScalar(1 - 0.75 * smooth(phase(p, 0.27, 0.4)));
-    for (let strand = 0; strand < 2; strand++) {
-      // The previous segment's end is the next segment's exact start sample.
-      dnaPoint(-3.6, strand, a);
-      for (let i = 0; i < dnaSegments; i++) {
-        dnaPoint(-3.6 + (7.2 * (i + 1)) / dnaSegments, strand, b);
-        putSegment(rails[strand], i, a, b, 0.042);
-        a.copy(b);
+    // Sample both rails in one helical frame. Annotation targets use the
+    // exact same endpoint samples as the first and last rendered segments.
+    dnaPair(-3.6);
+    a.toArray(labels[1].position);
+    b.toArray(labels[3].position);
+    for (let i = 0; i < dnaSegments; i++) {
+      c.copy(a);
+      d.copy(b);
+      dnaPair(-3.6 + (7.2 * (i + 1)) / dnaSegments);
+      putSegment(rails[0], i, c, a, 0.042);
+      putSegment(rails[1], i, d, b, 0.042);
+    }
+    a.toArray(labels[2].position);
+    b.toArray(labels[4].position);
+    for (let i = 0; i < pairs; i++) {
+      const opened = dnaPair(-3.56 + (7.12 * i) / (pairs - 1));
+      for (let strand = 0; strand < 2; strand++) {
+        const from = strand ? b : a;
+        putBead(phosphates[strand], i, from, 0.055);
+        // Exposed bases stay on their own strand without bridging the bubble.
+        c.copy(from)
+          .lerp(strand ? a : b, 0.48)
+          .lerp(from, opened * 0.79);
+        putSegment(bases[strand], i, from, c, 0.029);
       }
-      for (let i = 0; i < pairs; i++) {
-        const x = -3.56 + (7.12 * i) / (pairs - 1);
-        dnaPoint(x, strand, a);
-        putBead(phosphates[strand], i, a, 0.055);
-        dnaPoint(x, 1 - strand, b);
-        c.copy(a).lerp(b, 0.48);
-        const local = Math.abs(x - center) / 0.85;
-        const opened = local < 1 ? opening * smooth(1 - local) : 0;
-        // Each exposed base stays attached to its own backbone; no false rungs
-        // bridge the locally separated DNA strands in the transcription bubble.
-        c.lerp(a, opened * 0.79);
-        putSegment(bases[strand], i, a, c, 0.029);
-      }
-      rails[strand].instanceMatrix.needsUpdate = true;
-      bases[strand].instanceMatrix.needsUpdate = true;
-      phosphates[strand].instanceMatrix.needsUpdate = true;
     }
     const growth = phase(p, 0.23, 0.84);
     const length = 0.12 + growth * 3.45;
@@ -267,19 +268,16 @@ function create() {
     const extension = cleaved ? (polymeraseCenter - 1.7) / 0.57 : 0;
     const remaining = (cutDistance + extension) * (1 - termination);
     if (cleaved) center = 1.7;
+    const start = cleaved ? cutDistance : 0;
+    rnaPoint(start, 1, cleavage, a);
+    a.toArray(labels[8].position);
     for (let i = 0; i < rnaSegments; i++) {
-      const from = Math.max(
-        cleaved ? cutDistance : 0,
-        (i / rnaSegments) * length,
-      );
-      const to = Math.max(
-        cleaved ? cutDistance : 0,
-        ((i + 1) / rnaSegments) * length,
-      );
-      rnaPoint(from, 1, cleavage, a);
-      rnaPoint(to, 1, cleavage, b);
-      putSegment(rna, i, a, b, to > from ? 0.044 : 0);
+      const to = ((i + 1) / rnaSegments) * length;
+      rnaPoint(Math.max(start, to), 1, cleavage, b);
+      putSegment(rna, i, a, b, to > start ? 0.044 : 0);
+      a.copy(b);
     }
+    b.toArray(labels[7].position);
     // Preserve existing nucleotide markers on their respective products rather
     // than redistributing all of them onto a newly rescaled released chain.
     for (let i = 0; i <= rnaSegments; i++) {
@@ -300,11 +298,6 @@ function create() {
         retained ? (i === rnaSegments ? 0.063 : 0.049) : 0,
       );
     }
-    center = cleaved ? 1.7 : polymeraseCenter;
-    rnaPoint(1, length, cleavage, b);
-    b.toArray(labels[7].position);
-    rnaPoint(cleaved ? cutDistance : 0, 1, cleavage, a);
-    a.toArray(labels[8].position);
     labels[7].active = growth > 0.04;
     labels[8].active = growth > 0.04 && !cleaved;
     center = polymeraseCenter;
@@ -314,20 +307,11 @@ function create() {
       rnaPoint((i + 1) / 12, remaining, 0, b);
       putSegment(remnant, i, a, b, 0.039 * (1 - termination));
     }
-    rna.instanceMatrix.needsUpdate = true;
-    rnaBeads.instanceMatrix.needsUpdate = true;
-    remnant.instanceMatrix.needsUpdate = true;
     activeSite.visible = p >= 0.23 && p < 0.98;
     activeSite.position.set(center, -0.39, 0.32);
     b.copy(polymerase.children[2].position)
       .add(polymerase.position)
       .toArray(labels[6].position);
-    // Annotation positions are molecular targets, not text-layout offsets.
-    // The helical end points change with the displayed unwinding frame.
-    dnaPoint(-3.6, 0, a).toArray(labels[1].position);
-    dnaPoint(3.6, 0, a).toArray(labels[2].position);
-    dnaPoint(-3.6, 1, a).toArray(labels[3].position);
-    dnaPoint(3.6, 1, a).toArray(labels[4].position);
     for (const item of [
       ...rails,
       ...bases,
@@ -336,6 +320,7 @@ function create() {
       rnaBeads,
       remnant,
     ]) {
+      item.instanceMatrix.needsUpdate = true;
       item.boundingBox = null;
       item.boundingSphere = null;
     }

@@ -7,11 +7,6 @@ function create() {
   const carbon = k.material("#719b95"),
     oxygen = k.material("#bd8e80"),
     bondMat = k.material("#a5b1ac");
-  const enzymeMat = k.material("#c7b69c", {
-    transparent: true,
-    opacity: 0.48,
-    depthWrite: false,
-  });
   const cofactorMat = k.material("#8b8eb4"),
     hydrogenMat = k.material("#d0b478"),
     atpMat = k.material("#c09b5e");
@@ -53,6 +48,7 @@ function create() {
   bonds.forEach((b, i) => {
     b.name = `fermentation-carbon-bond-${i}`;
   });
+  bonds[5].visible = false; // Open chain: C6 never connects to C1.
   const co2O = Array.from({ length: 4 }, () => k.ball([0, 0, 0], 0.12, oxygen));
   const co2B = Array.from({ length: 4 }, () =>
     k.segment([0, 0, 0], [1, 0, 0], 0.025, bondMat),
@@ -81,8 +77,6 @@ function create() {
   const hydroxylBonds = Array.from({ length: 2 }, () =>
     k.segment([0, 0, 0], [1, 0, 0], 0.022, bondMat),
   );
-  const tempBondA = new THREE.Vector3(),
-    tempBondB = new THREE.Vector3();
   const nad = Array.from({ length: 2 }, () => {
     const g = new THREE.Group();
     group.add(g);
@@ -136,7 +130,7 @@ function create() {
     return g;
   });
   environmentalOxygen[1].children[0].name = "fermentation-oxygen-label-target";
-  const pts = Array.from({ length: 6 }, () => new THREE.Vector3()),
+  const pts = carbons.map((c) => c.position),
     direction = new THREE.Vector3(),
     up = new THREE.Vector3(0, 1, 0);
   // Pyruvate carboxyl -> carbonyl -> methyl. The first triose reverses its
@@ -145,10 +139,10 @@ function create() {
     [2, 1, 0],
     [3, 4, 5],
   ];
-  const setBond = (mesh, a, b) => {
+  const setBond = (mesh, a, b, radius = 0.034) => {
     mesh.position.copy(a).add(b).multiplyScalar(0.5);
     direction.copy(b).sub(a);
-    mesh.scale.set(0.034, Math.max(direction.length(), 0.0001), 0.034);
+    mesh.scale.set(radius, Math.max(direction.length(), 0.0001), radius);
     mesh.quaternion.setFromUnitVectors(up, direction.normalize());
   };
   const loop = k.tube(
@@ -201,6 +195,11 @@ function create() {
       exit = ease(p, 0.8, 0.92),
       recycle = ease(p, 0.78, 1);
     const aerobic = parameters.condition === "aerobic",
+      split = glycolysis >= 0.05,
+      pyruvate = glycolysis > 0.98,
+      released = decarb >= 0.16,
+      reduced = reduction >= 0.8,
+      atpReady = p > 0.27,
       firstTrioseTurn = Math.PI * glycolysis,
       firstTrioseCosine = Math.cos(firstTrioseTurn),
       firstTrioseSine = Math.sin(firstTrioseTurn),
@@ -208,17 +207,15 @@ function create() {
     for (let lane = 0; lane < 2; lane++)
       for (let j = 0; j < 3; j++) {
         const i = pyruvateCarbons[lane][j];
-        // Open-chain carbon bookkeeping, with no fictitious C6-C1 bond.
+        // Start C3 above C4 so the two trioses separate without crossing.
         const gx = -3.18 + i * 0.25,
-          gy = i % 2 ? 0.12 : -0.12;
+          gy = i % 2 ? -0.12 : 0.12;
         const px =
           -1.62 +
           j * 0.36 +
           entry * 0.8 +
-          (j > 0 ? reduction * 1.45 + exit * 0.48 : decarb * 0.9);
-        const py =
-          (lane === 0 ? 0.62 : -0.62) +
-          (j === 0 ? decarb * (lane === 0 ? 0.88 : -0.88) : 0);
+          (j > 0 ? reduction * 1.45 + exit * 0.48 : 0);
+        const py = (lane ? -1 : 1) * (0.62 + (j === 0 ? decarb * 0.76 : 0));
         const x =
           lane === 0
             ? THREE.MathUtils.lerp(-2.93, px - (j - 1) * 0.36, glycolysis) +
@@ -231,45 +228,34 @@ function create() {
           THREE.MathUtils.lerp(gy, py, glycolysis),
           0.12 + (lane === 0 ? (1 - j) * 0.32 * firstTrioseSine : 0),
         );
-        carbons[i].position.copy(pts[i]);
-        carbons[i].material = carbon;
       }
-    for (let i = 0; i < 6; i++) {
-      const next = (i + 1) % 6;
-      setBond(bonds[i], pts[i], pts[next]);
-      bonds[i].visible =
-        i < 5 &&
-        (glycolysis < 0.05 ||
-          (i === 1 || i === 3 ? decarb < 0.96 : i === 0 || i === 4));
-    }
+    bonds[2].visible = !split;
+    bonds[1].visible = bonds[3].visible = !released;
+    for (let i = 0; i < 5; i++) setBond(bonds[i], pts[i], pts[i + 1]);
     for (let lane = 0; lane < 2; lane++) {
       const base = pts[pyruvateCarbons[lane][0]];
       for (let side = 0; side < 2; side++) {
         const i = lane * 2 + side,
           o = co2O[i];
-        o.visible = co2B[i].visible = glycolysis > 0.98;
+        o.visible = co2B[i].visible = pyruvate;
+        // Straighten the pair along Y without either oxygen crossing carbon.
         o.position.copy(base);
-        o.position.x +=
-          (side === 0 ? -1 : 1) * 0.27 * decarb - 0.19 * (1 - decarb);
-        o.position.y += (side === 0 ? -1 : 1) * 0.23 * (1 - decarb);
+        o.position.x -= 0.18 * (1 - decarb);
+        o.position.y += (side ? 1 : -1) * (0.25 + 0.07 * decarb);
         setBond(co2B[i], base, o.position);
       }
       const b = redoxBadge[lane];
-      b.visible = glycolysis > 0.98;
+      b.visible = pyruvate;
       b.position.copy(pts[lane * 3 + 1]);
       b.position.y += 0.32;
       b.scale.setScalar(0.12);
       for (let j = 0; j < 2; j++) {
         const bond = carbonylBonds[lane * 2 + j];
-        bond.visible = b.visible && (j === 0 || reduction < 0.8);
-        tempBondA.copy(pts[lane * 3 + 1]);
-        tempBondB.copy(b.position);
-        tempBondA.x += j === 0 ? -0.027 : 0.027;
-        tempBondB.x += j === 0 ? -0.027 : 0.027;
-        setBond(bond, tempBondA, tempBondB);
-        bond.scale.x = bond.scale.z = 0.021;
+        bond.visible = pyruvate && (j === 0 || !reduced);
+        setBond(bond, pts[lane * 3 + 1], b.position, 0.021);
+        if (!reduced) bond.position.x += j ? 0.027 : -0.027;
       }
-      hydroxylH[lane].visible = hydroxylBonds[lane].visible = reduction >= 0.8;
+      hydroxylH[lane].visible = hydroxylBonds[lane].visible = reduced;
       hydroxylH[lane].position.copy(b.position);
       hydroxylH[lane].position.x += 0.18;
       hydroxylH[lane].position.y += 0.08;
@@ -278,28 +264,27 @@ function create() {
       h.g.visible = p > 0.2;
       h.g.position.set(
         THREE.MathUtils.lerp(-2.2, 2.08, toAdh) - 4.55 * recycle,
-        (lane === 0 ? 1.15 : -1.15) * (1 - recycle) +
-          (1.85 * Math.sin(Math.PI * recycle) + 0.5) * recycle,
+        lane ? -1.15 + 1.65 * recycle : 1.15 + Math.sin(Math.PI * recycle),
         0.35,
       );
-      h.hyd.visible = reduction < 0.8;
-      atp[lane].visible = p > 0.27;
+      h.hyd.visible = !reduced;
+      atp[lane].visible = atpReady;
       atp[lane].scale.setScalar(0.8 + 0.2 * glycolysis);
     }
     environmentalOxygen.forEach((o) => {
       o.visible = aerobic;
     });
     loop.visible = p > 0.64;
-    labels[0].active = glycolysis < 0.05;
-    labels[1].active = glycolysis > 0.98 && decarb < 0.96;
-    labels[4].active = decarb >= 0.96 && reduction < 0.8;
-    labels[5].active = reduction >= 0.8;
-    labels[6].active = decarb >= 0.96;
-    labels[7].active = p > 0.27;
-    labels[8].active = reduction >= 0.8;
+    labels[0].active = !split;
+    labels[1].active = pyruvate && !released;
+    labels[4].active = released && !reduced;
+    labels[5].active = reduced;
+    labels[6].active = released;
+    labels[7].active = atpReady;
+    labels[8].active = reduced;
     labels[10].active = aerobic;
-    labels[11].active = p > 0.56 && reduction < 0.8;
-    labels[12].active = glycolysis >= 0.05 && glycolysis <= 0.98;
+    labels[11].active = p > 0.56 && !reduced;
+    labels[12].active = split && !pyruvate;
     anchor.atMesh(0, carbons[1]);
     anchor.atMesh(1, carbons[1]);
     anchor.atMesh(2, pdcAnchor);
@@ -324,12 +309,12 @@ function create() {
       fermentationActive: true,
       oxygenShutsOffFermentation: false,
       carbonCount: 6,
-      ethanolCarbonCount: p > 0.79 ? 4 : 0,
-      carbonDioxideCarbonCount: p > 0.58 ? 2 : 0,
+      ethanolCarbonCount: reduced ? 4 : 0,
+      carbonDioxideCarbonCount: released ? 2 : 0,
       atpSource: "glycolysis",
-      netGlycolyticATP: p > 0.3 ? 2 : 0,
+      netGlycolyticATP: atpReady ? 2 : 0,
       fermentationStepATP: 0,
-      nadRegenerated: p >= 0.79,
+      nadRegenerated: reduced,
     };
   }
   update(0);
@@ -337,15 +322,7 @@ function create() {
     group,
     update,
     labels,
-    materials: materialInventory(group, [
-      carbon,
-      oxygen,
-      bondMat,
-      enzymeMat,
-      cofactorMat,
-      hydrogenMat,
-      atpMat,
-    ]),
+    materials: materialInventory(group),
     camera: { position: [0, 1.1, 11.5], target: [0, 0, 0] },
   };
 }

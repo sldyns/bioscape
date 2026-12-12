@@ -43,12 +43,9 @@ function spherePosition(x, y, z, r) {
 function beads(k, name, items, material, geometry = k.sphere) {
   const mesh = new THREE.InstancedMesh(geometry, material, items.length);
   mesh.name = name;
-  const pose = new THREE.Object3D();
+  const pose = new THREE.Matrix4();
   items.forEach(([x, y, z, sx, sy, sz], i) => {
-    pose.position.set(x, y, z);
-    pose.scale.set(sx, sy, sz);
-    pose.updateMatrix();
-    mesh.setMatrixAt(i, pose.matrix);
+    mesh.setMatrixAt(i, pose.makeScale(sx, sy, sz).setPosition(x, y, z));
   });
   k.group.add(mesh);
   return mesh;
@@ -73,16 +70,18 @@ function sticks(k, name, items, material) {
   k.group.add(mesh);
   return mesh;
 }
-function net(rows, columns, point) {
+function net(rows, columns, point, closed = false) {
+  const stride = closed ? columns : columns + 1;
   const positions = [],
     indices = [];
   for (let j = 0; j <= rows; j++)
-    for (let i = 0; i <= columns; i++) {
+    for (let i = 0; i < stride; i++) {
       positions.push(...point(j / rows, i / columns));
       if (i === columns || j === rows) continue;
-      const a = j * (columns + 1) + i,
-        b = a + columns + 1;
-      indices.push(a, b, a + 1, b, b + 1, a + 1);
+      const a = j * stride + i,
+        b = a + stride,
+        next = j * stride + ((i + 1) % stride);
+      indices.push(a, b, next, b, next + stride, next);
     }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
@@ -397,7 +396,7 @@ function horizontalTip(k, side, mats) {
   const base = named(
     k,
     "horizontal-process-" + side,
-    net(54, 40, surface),
+    net(54, 40, surface, true),
     mats.horizontal,
   );
   for (const angle of [0.15, 0.24, 0.35]) {

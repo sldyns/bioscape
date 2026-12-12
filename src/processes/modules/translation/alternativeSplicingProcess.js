@@ -1,5 +1,5 @@
 import { THREE, sceneKit, clamp, ease, bilingual as b } from "../../kit.js";
-import { articulatedChain } from "./mechanics.js";
+import { alignBond, articulatedChain } from "./mechanics.js";
 import { labelAnchors, surfacePoint } from "./labelAnchors.js";
 import {
   cutawayLobe,
@@ -144,8 +144,6 @@ function create({ rootId = "cell" } = {}) {
   branchLinks.forEach((o, i) => (o.name = `splice-branch-bond-${i}`));
   joinLinks.forEach((o, i) => (o.name = `splice-exon-junction-${i}`));
   branchNodes.forEach((o, i) => (o.name = `splice-branch-node-${i}`));
-  const dir = new THREE.Vector3(),
-    up = new THREE.Vector3(0, 1, 0);
   const labels = [
     k.label([-3.25, -0.55, 0.4], "外显子 6", "Exon 6", 2),
     k.label([0, -0.55, 0.4], "外显子 7", "Exon 7", 2),
@@ -208,10 +206,10 @@ function create({ rootId = "cell" } = {}) {
       product = initial.map((p) => p.clone()),
       excised = initial.map(() => false),
       introns = skip
-        ? [[16, 64, 54, 0, 1.45, 1.1, 65]]
+        ? [[16, 64, 54, 0, 1.45, 1.1]]
         : [
-            [16, 31, 28, -1.5, 1.2, 0.66, 32],
-            [49, 64, 61, 1.5, 1.2, 0.66, 65],
+            [16, 31, 28, -1.5, 1.2, 0.66],
+            [49, 64, 61, 1.5, 1.2, 0.66],
           ];
     function line(points, a, z, from, to) {
       for (let i = a; i <= z; i++)
@@ -275,10 +273,8 @@ function create({ rootId = "cell" } = {}) {
         new THREE.Vector3(-1.45, 0.1, 0.1),
         new THREE.Vector3(1.45, 0.1, 0.1),
       );
-    for (const [a, z, bi, , , , downstream] of introns) {
-      const contact = ligation[downstream]
-        .clone()
-        .add(new THREE.Vector3(0, 0.1, 0));
+    for (const [a, z, bi] of introns) {
+      const contact = ligation[z + 1].clone().add(new THREE.Vector3(0, 0.1, 0));
       for (let i = bi + 1; i <= z; i++)
         ligation[i].copy(branch[bi]).lerp(contact, (i - bi) / (z - bi));
     }
@@ -304,9 +300,10 @@ function create({ rootId = "cell" } = {}) {
         new THREE.Vector3(-0.75, -0.75, 0.1),
         new THREE.Vector3(0.75, -0.75, 0.1),
       );
-    return { branch, ligation, product, excised, branchY: branch[16].y };
+    return { branch, ligation, product, excised, introns };
   }
   const frames = { include: reactionFrames(false), skip: reactionFrames(true) };
+  let lastFrame, lastLoop, lastApproach, lastLigate, lastDepart;
   function update(progress, parameters = {}) {
     const p = clamp(progress),
       skip = parameters.isoform === "skip",
@@ -316,66 +313,66 @@ function create({ rootId = "cell" } = {}) {
       ligate = ease(p, 0.62, 0.77),
       depart = ease(p, 0.75, 0.94),
       assemble = ease(p, 0.05, 0.22);
-    for (let i = 0; i < 81; i++) {
-      chain.points[i]
-        .copy(initial[i])
-        .lerp(frame.branch[i], loop)
-        .lerp(frame.ligation[i], approach)
-        .lerp(frame.product[i], ligate);
-      if (frame.excised[i]) chain.points[i].y += 0.65 * depart;
+    // The spliceosome moves independently while the strand holds each intermediate.
+    if (
+      frame !== lastFrame ||
+      loop !== lastLoop ||
+      approach !== lastApproach ||
+      ligate !== lastLigate ||
+      depart !== lastDepart
+    ) {
+      for (let i = 0; i < 81; i++) {
+        chain.points[i]
+          .copy(initial[i])
+          .lerp(frame.branch[i], loop)
+          .lerp(frame.ligation[i], approach)
+          .lerp(frame.product[i], ligate);
+        if (frame.excised[i]) chain.points[i].y += 0.65 * depart;
+      }
+      chain.commit();
+      updateRnaDetails();
+      lastFrame = frame;
+      lastLoop = loop;
+      lastApproach = approach;
+      lastLigate = ligate;
+      lastDepart = depart;
     }
-    chain.commit();
-    updateRnaDetails();
     // Break the donor connection first, then the acceptor; join retained exons.
-    for (const link of chain.links) link.visible = true;
     chain.links[15].visible = p < 0.34;
     chain.links[64].visible = p < 0.59;
-    if (!skip) {
-      chain.links[31].visible = p < 0.59;
-      chain.links[48].visible = p < 0.34;
-    }
-    const pairs = skip
-      ? [[15, 65]]
-      : [
-          [15, 32],
-          [48, 65],
-        ];
+    chain.links[31].visible = skip || p < 0.59;
+    chain.links[48].visible = skip || p < 0.34;
     for (let j = 0; j < 2; j++) {
-      const on = j < pairs.length && p >= 0.59;
-      joinLinks[j].visible = on;
-      junctions[j].visible = on;
-      if (j < pairs.length) {
-        const [a, c] = pairs[j];
-        dir.subVectors(chain.points[c], chain.points[a]);
-        joinLinks[j].position
-          .copy(chain.points[a])
-          .add(chain.points[c])
-          .multiplyScalar(0.5);
-        joinLinks[j].scale.set(0.053, Math.max(0.0001, dir.length()), 0.053);
-        joinLinks[j].quaternion.setFromUnitVectors(up, dir.normalize());
-        junctions[j].position.copy(joinLinks[j].position);
-      }
-      splicers[j].visible = (!skip || j === 0) && p < 0.9;
+      const present = j < frame.introns.length;
+      const [start, end, bi, x] = frame.introns[j] || frame.introns[0];
+      joinLinks[j].visible = junctions[j].visible = present && p >= 0.59;
+      alignBond(
+        joinLinks[j],
+        chain.points[start - 1],
+        chain.points[end + 1],
+        0.053,
+        1e-4,
+      );
+      junctions[j].position.copy(joinLinks[j].position);
+      splicers[j].visible = present && p < 0.9;
       splicers[j].position.set(
-        skip ? 0 : j === 0 ? -1.5 : 1.5,
+        x,
         (1 - assemble) * 1.1 +
-          loop * (frame.branchY * (1 - approach) + 0.1 * approach) -
+          loop * (frame.branch[start].y * (1 - approach) + 0.1 * approach) -
           depart * 0.7,
         -0.23,
       );
       splicers[j].scale.setScalar((skip ? 1.38 : 1) * (1 - 0.2 * depart));
-      branchNodes[j].visible = p >= 0.34 && (!skip || j === 0);
-      const bi = skip ? 54 : j === 0 ? 28 : 61;
+      branchNodes[j].visible = p >= 0.34 && present;
       branchNodes[j].position.copy(chain.points[bi]);
-      const start = skip ? 16 : j === 0 ? 16 : 49;
       branchLinks[j].visible = branchNodes[j].visible;
-      dir.subVectors(chain.points[bi], chain.points[start]);
-      branchLinks[j].position
-        .copy(chain.points[bi])
-        .add(chain.points[start])
-        .multiplyScalar(0.5);
-      branchLinks[j].scale.set(0.03, Math.max(0.0001, dir.length()), 0.03);
-      branchLinks[j].quaternion.setFromUnitVectors(up, dir.normalize());
+      alignBond(
+        branchLinks[j],
+        chain.points[start],
+        chain.points[bi],
+        0.03,
+        1e-4,
+      );
     }
     labels[3].active = p < 0.35 && !skip;
     labels[4].active = p < 0.35 && !skip;

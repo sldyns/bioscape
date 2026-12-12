@@ -1,5 +1,5 @@
 import { THREE, sceneKit, clamp, ease } from "../../kit.js";
-import { articulatedChain } from "./mechanics.js";
+import { alignBond, articulatedChain } from "./mechanics.js";
 import { ribosomeAssembly } from "./ribosomeAssembly.js";
 import { helix, sheet } from "./molecularDetails.js";
 import { labelAnchors } from "./labelAnchors.js";
@@ -7,15 +7,10 @@ import { labelAnchors } from "./labelAnchors.js";
 function movableBond(k, name, material, parent, radius = 0.045) {
   const mesh = k.segment([0, 0, 0], [0, 1, 0], radius, material, parent);
   mesh.name = name;
-  const d = new THREE.Vector3(),
-    up = new THREE.Vector3(0, 1, 0);
   return {
     mesh,
     set(a, b) {
-      d.subVectors(b, a);
-      mesh.position.copy(a).add(b).multiplyScalar(0.5);
-      mesh.scale.set(radius, Math.max(1e-6, d.length()), radius);
-      mesh.quaternion.setFromUnitVectors(up, d.normalize());
+      alignBond(mesh, a, b, radius, 1e-6);
     },
   };
 }
@@ -243,6 +238,9 @@ export function createTranslation({ rootId = "cell" } = {}) {
   labels[0].compactText = { zh: "人 80S 实验结构", en: "Human 80S structure" };
   labels[1].priority = 6;
   labels[1].compactText = { zh: "核糖体内反应示意", en: "Reaction inside 80S" };
+  const path = mRNABackbone.geometry.parameters.path;
+  const sites = Array.from({ length: 3 }, () => new THREE.Vector3());
+  let lastTrans;
   const updateLabelAnchors = labelAnchors([
     [labels[0], reference],
     [labels[2], ptc],
@@ -252,19 +250,11 @@ export function createTranslation({ rootId = "cell" } = {}) {
       exitGuides[1].geometry.parameters.path.getPointAt(0.5),
     ],
     [labels[4], peptide.beads[25]],
-    [
-      labels[8],
-      mRNABackbone,
-      mRNABackbone.geometry.parameters.path.getPoint(0),
-    ],
-    [
-      labels[9],
-      mRNABackbone,
-      mRNABackbone.geometry.parameters.path.getPoint(1),
-    ],
+    ...sites.map((point, i) => [labels[5 + i], mRNABackbone, point]),
+    [labels[8], mRNABackbone, path.getPoint(0)],
+    [labels[9], mRNABackbone, path.getPoint(1)],
     [labels[10], factorHead],
   ]);
-  const sitePoint = new THREE.Vector3();
   const pTip = new THREE.Vector3(),
     aTip = new THREE.Vector3();
   function update(progress) {
@@ -315,21 +305,23 @@ export function createTranslation({ rootId = "cell" } = {}) {
     newBond.mesh.visible = transferred;
     factor.visible = p >= 0.71;
     factor.position.set(0.7 * (1 - ease(p, 0.71, 0.83)), 0, 0);
-    updateLabelAnchors();
-    // E/P/A are stationary ribosomal sites. Target the actual mRNA path
-    // crossing each site as the RNA moves through this fixed reference frame.
-    for (let i = 0; i < 3; i++) {
-      const x = (i - 1) * 1.35 - mRNA.position.x;
-      let lo = 0,
-        hi = 1;
-      for (let j = 0; j < 24; j++) {
-        const t = (lo + hi) / 2;
-        mRNABackbone.geometry.parameters.path.getPoint(t, sitePoint);
-        if (sitePoint.x < x) lo = t;
-        else hi = t;
+    // E/P/A intersections only change locally during translocation.
+    // The world anchors still follow parent transforms on every seek.
+    if (lastTrans !== trans) {
+      for (let i = 0; i < sites.length; i++) {
+        const x = (i - 1) * 1.35 - mRNA.position.x;
+        let lo = 0,
+          hi = 1;
+        for (let j = 0; j < 24; j++) {
+          const t = (lo + hi) / 2;
+          path.getPoint(t, sites[i]);
+          if (sites[i].x < x) lo = t;
+          else hi = t;
+        }
       }
-      mRNABackbone.localToWorld(sitePoint).toArray(labels[5 + i].position);
+      lastTrans = trans;
     }
+    updateLabelAnchors();
     labels[10].active = factor.visible;
     group.userData = {
       process: "translation",

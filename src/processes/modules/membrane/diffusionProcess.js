@@ -235,23 +235,20 @@ const definition = {
       moleculeParts.push({ h1, h2, partner });
       return part;
     });
-    const oxygenReservoir = particles.map((_, i) => [
-      (seeded(i, 4) - 0.5) * 7.6,
-      1.45 + seeded(i, 5) * 1.08,
-      0.25,
-    ]);
-    // Give each water molecule a distinct reservoir slot in three dimensions.
     const waterReservoir = [];
+    const oxygenReservoir = [];
     const slotOrder = particles.map((_, i) => i);
     slotOrder.sort((a, b) => seeded(a, 66) - seeded(b, 66));
     slotOrder.forEach((i, slot) => {
       const column = Math.floor(slot / 4);
       const depth = slot % 4 < 2 ? -0.43 : 0.43;
-      waterReservoir[i] = [
-        -3.54 + column * 1.01 + 0.21 * (seeded(i, 101) - 0.5),
-        1.65 + (slot % 2) * 0.73 + 0.12 * (seeded(i, 103) - 0.5),
-        depth + 0.11 * (seeded(i, 107) - 0.5),
-      ];
+      const row = slot % 2;
+      const x = -3.54 + column * 1.01 + 0.21 * (seeded(i, 101) - 0.5);
+      const y = 1.65 + row * 0.73 + 0.12 * (seeded(i, 103) - 0.5);
+      waterReservoir[i] = [x, y, depth + 0.11 * (seeded(i, 107) - 0.5)];
+      // Stagger the front and rear oxygen pairs in the default view.
+      // Keep separate depths on approach and cross away from the channel.
+      oxygenReservoir[i] = [x + depth * 0.62, y, depth + (row ? 0.18 : -0.18)];
     });
     const outsideLabel =
       rootId === "bacterium"
@@ -319,7 +316,7 @@ const definition = {
           poreCenters[initialSide === 1 ? (local % 2) * 3 : 1 + (local % 2)];
         const routeX = water
           ? pore[0]
-          : (initialX < 0 ? -1 : 1) * (1.15 + seeded(i, 8) * 2.6);
+          : (initialX < 0 ? -1.15 : 1.15) + initialX * 0.7;
         let x = initialX,
           yy = travelSide * y;
         let jitter = 1;
@@ -344,8 +341,7 @@ const definition = {
         part.position.set(
           x + wander(i, p, 3) * 0.32 * jitter,
           yy + wander(i, p, 9) * 0.3 * jitter,
-          (water ? pore[1] : 0.05) * (1 - jitter) +
-            initialZ * jitter +
+          (water ? pore[1] * (1 - jitter) + initialZ * jitter : initialZ) +
             wander(i, p, 7) * 0.12 * jitter,
         );
         const bend = water

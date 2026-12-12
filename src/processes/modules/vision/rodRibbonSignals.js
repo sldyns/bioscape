@@ -497,28 +497,27 @@ function ions(k, name, site, y, rod, mat) {
   m.frustumCulled = false;
   m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   k.group.add(m);
-  const transform = new THREE.Object3D();
+  const transform = new THREE.Matrix4();
   m.userData.crossingTimes = times.map(({ t }) => t);
   function update(p, condition) {
     let passing = 0;
     for (let i = 0; i < times.length; i++) {
       const { t, value } = times[i],
         d = (p - t) / 0.037,
-        drive = driveAt(t, condition, rod);
+        flank = Math.abs(d),
+        drive = flank < 1 ? driveAt(t, condition, rod) : 0;
       const permitted = drive > 0.44 && value < drive;
-      const u = clamp((d + 1) * 0.5),
-        flank = Math.abs(d);
-      const size =
-        permitted && flank < 1 ? 0.036 * ease(1 - flank, 0, 0.22) : 0;
+      const u = clamp((d + 1) * 0.5);
+      const size = permitted ? 0.036 * ease(1 - flank, 0, 0.22) : 0;
       const lateral = clamp((flank - 0.28) / 0.72) ** 2;
-      transform.position.set(
-        site[0] + 0.115 * Math.cos(2 * i) * lateral,
-        y + (rod ? 1 : -1) * (u - 0.5) * 0.65,
-        site[1] + 0.086 * Math.sin(3 * i) * lateral,
-      );
-      transform.scale.setScalar(size);
-      transform.updateMatrix();
-      m.setMatrixAt(i, transform.matrix);
+      transform
+        .makeScale(size, size, size)
+        .setPosition(
+          site[0] + 0.115 * Math.cos(2 * i) * lateral,
+          y + (rod ? 1 : -1) * (u - 0.5) * 0.65,
+          site[1] + 0.086 * Math.sin(3 * i) * lateral,
+        );
+      m.setMatrixAt(i, transform);
       if (size > 0) passing++;
     }
     m.instanceMatrix.needsUpdate = true;

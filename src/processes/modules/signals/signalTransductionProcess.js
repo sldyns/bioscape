@@ -121,12 +121,13 @@ function create() {
     const e = new THREE.Group();
     group.add(e);
     e.name = name;
+    e.position.set(x, y, 0);
     const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.5 });
     k.ball([-0.13, 0.05, 0], [0.26, 0.21, 0.23], mat, e);
     k.ball([0.14, -0.06, 0.01], [0.2, 0.28, 0.2], mat, e);
     kinaseFold(k, e, mat, 1.15);
     const badge = k.ball([0, 0.25, 0.12], 0.065, phosphateMat, e);
-    enzymes.push({ e, mat, base: new THREE.Color(color), badge, x, y });
+    enzymes.push({ e, mat, base: new THREE.Color(color), badge });
   }
   const nucleusMat = k.material("#afb0c3", {
     transparent: true,
@@ -318,7 +319,8 @@ function create() {
     rasMat.color.set(on && p >= 0.43 ? "#d4a15b" : "#748c89");
     const exchange = on ? ease(p, 0.415, 0.43) : 0;
     gdp.visible = exchange < 0.99;
-    gdp.position.set(-0.31 + 0.35 * exchange, 1.02 - 0.35 * exchange, 0.14);
+    // GDP leaves laterally so it clears GTP approaching from below.
+    gdp.position.x = -0.31 + 0.35 * exchange;
     nucleotide.visible = on && p >= 0.42;
     const gtpArrival = on ? ease(p, 0.42, 0.43) : 0;
     nucleotide.position.set(
@@ -327,8 +329,6 @@ function create() {
       0.14,
     );
     enzymes.forEach((e, i) => {
-      e.e.position.set(e.x, e.y, 0);
-      e.e.rotation.z = 0;
       e.mat.color
         .copy(e.base)
         .lerp(activeColor, on ? ease(p, 0.47 + i * 0.12, 0.53 + i * 0.12) : 0);

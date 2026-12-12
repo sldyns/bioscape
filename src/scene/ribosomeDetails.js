@@ -43,24 +43,34 @@ function ball(g, p, r, color, id) {
   m.position.set(...p);
   return m;
 }
-function surface(fn, nu = 112, nv = 72) {
-  const p = [],
-    uv = [],
+function surface(fn, nu, nv) {
+  // The small subunit closes at both poles. Keep the peptide tunnel rims open.
+  const closed = fn === smallPoint,
+    start = closed ? 1 : 0,
+    end = nv - start,
+    count = (end - start + 1) * nu + 2 * start,
+    p = new THREE.BufferAttribute(new Float32Array(count * 3), 3),
+    uv = new THREE.BufferAttribute(new Float32Array(count * 2), 2),
     idx = [];
-  for (let j = 0; j <= nv; j++)
-    for (let i = 0; i <= nu; i++) {
-      p.push(...fn(i / nu, j / nv));
-      uv.push(i / nu, j / nv);
-    }
-  for (let j = 0; j < nv; j++)
+  function vertex(index, u, v) {
+    p.setXYZ(index, ...fn(u, v));
+    uv.setXY(index, u, v);
+  }
+  if (closed) {
+    vertex(0, 0, 0);
+    vertex(count - 1, 0, 1);
+  }
+  for (let j = start; j <= end; j++)
     for (let i = 0; i < nu; i++) {
-      const a = j * (nu + 1) + i,
-        b = a + nu + 1;
-      idx.push(a, b, a + 1, b, b + 1, a + 1);
+      const a = start + (j - start) * nu + i,
+        b = i === nu - 1 ? a + 1 - nu : a + 1;
+      vertex(a, i / nu, j / nv);
+      if (j < end) idx.push(a, a + nu, b, a + nu, b + nu, b);
+      else if (closed) idx.push(0, 1 + i, 1 + ((i + 1) % nu), a, count - 1, b);
     }
   const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
-  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute("position", p);
+  g.setAttribute("uv", uv);
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
@@ -86,9 +96,11 @@ function smallPoint(u, v) {
     t = v * Math.PI,
     s = Math.sin(t),
     c = Math.cos(t),
-    head = Math.exp(-(((c - 0.55) / 0.36) ** 2));
+    // Fade angular offsets at the poles so every meridian ends at one point.
+    taper = 1 - Math.max(0, 5 * Math.abs(c) - 4) ** 2,
+    head = taper * Math.exp(-(((c - 0.55) / 0.36) ** 2));
   const platform =
-    Math.max(0, Math.sin(a)) ** 4 * Math.exp(-(((c + 0.5) / 0.4) ** 2));
+    taper * Math.max(0, Math.sin(a)) ** 4 * Math.exp(-(((c + 0.5) / 0.4) ** 2));
   const x = 0.76 * s * Math.cos(a) * (1 + 0.08 * Math.cos(3 * a) * s),
     y =
       0.36 +
@@ -190,31 +202,28 @@ function addTeachingCutaway(g) {
     g.add(removed);
   }
 }
+function messengerPoint(x) {
+  return V(
+    x,
+    0.205 + 0.075 * (Math.abs(x) / 1.65) ** 3,
+    0.4 + 0.12 * Math.sin(x * 1.7),
+  );
+}
 function messenger(g, leaf = false) {
   const points = [];
-  for (let i = 0; i <= 100; i++) {
-    const x = -1.65 + (i / 100) * 3.3;
-    points.push(
-      V(
-        x,
-        0.205 + 0.075 * (Math.abs(x) / 1.65) ** 3,
-        0.4 + 0.12 * Math.sin(x * 1.7),
-      ),
-    );
-  }
+  for (let i = 0; i <= 100; i++)
+    points.push(messengerPoint(-1.65 + (i / 100) * 3.3));
   tube(g, points, 0.025, palette.rna, "mrna", 180);
   if (leaf)
     for (let i = 0; i < 27; i++) {
-      const x = -1.52 + (i / 26) * 3.04,
-        y = 0.205 + 0.075 * (Math.abs(x) / 1.65) ** 3,
-        z = 0.4 + 0.12 * Math.sin(x * 1.7);
       const b = mesh(
         g,
         new THREE.BoxGeometry(0.072, 0.11, 0.029),
         Math.floor(i / 3) % 2 ? "#b7c9d4" : "#d8c7a6",
         "mrna",
       );
-      b.position.set(x, y + 0.065, z);
+      b.position.copy(messengerPoint(-1.52 + (i / 26) * 3.04));
+      b.position.y += 0.065;
       b.rotation.z = 0.14 * Math.sin(i * 0.7);
     }
 }
@@ -366,9 +375,9 @@ export function ribosomeAssembly({ bound = false, only = null } = {}) {
   g.userData.landmarks = bound
     ? [
         { zh: "内质网腔", en: "ER lumen", position: [0.55, -1.45, 0] },
-        { zh: "新生多肽", en: "Nascent chain", position: [0.03, -1.52, 0.05] },
+        { zh: "新生多肽", en: "Nascent chain", position: [-0.02, -1.55, 0.05] },
       ]
-    : [{ zh: "新生多肽", en: "Nascent chain", position: [0.015, -1.3, 0.1] }];
+    : [{ zh: "新生多肽", en: "Nascent chain", position: [-0.07, -1.33, 0.09] }];
   g.userData.landmarks.push({
     zh: "教学示意剖口",
     en: "Illustrative cutaway",
@@ -406,7 +415,7 @@ export function ribosomeDetail(id) {
       {
         zh: "三个碱基 · 一个密码子",
         en: "Three bases · One codon",
-        position: [0, 0.34, 0.4],
+        position: [0, 0.3, 0.4],
       },
     ];
   } else if (id === "trna") {
@@ -437,7 +446,7 @@ export function ribosomeDetail(id) {
       ];
     if (id === "smallSubunit")
       g.userData.landmarks = [
-        { zh: "头部", en: "Head", position: [0.42, 0.96, 0.08] },
+        { zh: "头部", en: "Head", position: [0.4742, 0.7074, 0.24] },
         { zh: "mRNA 结合侧", en: "mRNA-binding side", position: [0, 0.3, 0.3] },
       ];
   }

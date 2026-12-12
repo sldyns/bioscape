@@ -173,6 +173,18 @@ export default {
     const writer = instanceWriter(),
       dnaSegments = 160,
       pairCount = 52;
+    function traceChain(rails, point, radius, joints, jointRadius = radius) {
+      let previous = point(0);
+      if (joints) writer.bead(joints, 0, previous, jointRadius);
+      for (let i = 1; i <= rails.count; i++) {
+        const next = point(i / rails.count);
+        writer.segment(rails, i - 1, previous, next, radius);
+        if (joints) writer.bead(joints, i, next, jointRadius);
+        previous = next;
+      }
+      writer.finish(rails);
+      if (joints) writer.finish(joints);
+    }
     const dnaRails = [teal, navy].map((m, i) =>
       instances(group, k.cylinder, m, dnaSegments, `auxin-DNA-${i}-backbone`),
     );
@@ -292,7 +304,7 @@ export default {
     );
     ubiquitinAttachment.name = "ubiquitin-substrate-link";
     const tagA = new THREE.Vector3(),
-      tagB = new THREE.Vector3(),
+      recyclingSite = new THREE.Vector3(1.4, 1.87, 0.22),
       tagDelta = new THREE.Vector3(),
       tagUp = new THREE.Vector3(0, 1, 0);
     // 20S barrel: alpha7-beta7-beta7-alpha7 with a visible front cutaway.
@@ -302,6 +314,7 @@ export default {
     group.add(proteasome);
     const protSub = new THREE.SphereGeometry(1, 20, 14),
       coreColors = [teal, navy, navy, teal];
+    let proteasomeFront;
     for (let ring = 0; ring < 4; ring++)
       for (let j = 0; j < 7; j++) {
         const angle = (j * Math.PI * 2) / 7 + 0.13,
@@ -314,6 +327,8 @@ export default {
           [Math.cos(angle) * 0.4, y, Math.sin(angle) * 0.4],
           proteasome,
         );
+        if (!proteasomeFront || m.position.z > proteasomeFront.position.z)
+          proteasomeFront = m;
         m.scale.set(0.18, 0.145, 0.19);
         m.rotation.y = -angle;
         helix(
@@ -400,30 +415,40 @@ export default {
         56,
         "auxin-nascent-RNA-nucleotides",
       );
-    const cells = [];
-    for (let c = 0; c < 2; c++)
+    // The chain travels with the polymerase. Reveal complete links at a
+    // fixed pitch rather than compressing every nucleotide at the first base.
+    traceChain(
+      rnaRails,
+      (t) => {
+        const d = t * 1.46;
+        return [-d * 0.42, -1.91 + d * 0.83, 0.21 + Math.sin(d * 5) * 0.09];
+      },
+      0.026,
+      rnaNucleotides,
+      0.037,
+    );
+    const cells = [],
+      cellWall = new THREE.BoxGeometry(0.51, 0.6, 0.35),
+      cellEdges = new THREE.EdgesGeometry(cellWall);
+    for (let c = 0; c < 2; c++) {
+      const wallMaterial = k.material(c ? "#b4c39b" : "#d0d6bf", {
+          transparent: true,
+          opacity: 0.48,
+        }),
+        edgeMaterial = new THREE.LineBasicMaterial({
+          color: c ? "#84976e" : "#a7b096",
+        });
       for (let r = 0; r < 3; r++) {
         const g = new THREE.Group();
         g.position.set(3.05 + c * 0.63, -1.2 + r * 0.67, -0.05);
         group.add(g);
-        const wall = k.mesh(
-          new THREE.BoxGeometry(0.51, 0.6, 0.35),
-          k.material(c ? "#b4c39b" : "#d0d6bf", {
-            transparent: true,
-            opacity: 0.48,
-          }),
-          [0, 0, 0],
-          g,
-        );
+        const wall = k.mesh(cellWall, wallMaterial, [0, 0, 0], g);
         wall.name = `shoot-cell-wall-${c}-${r}`;
-        const edges = new THREE.LineSegments(
-          new THREE.EdgesGeometry(wall.geometry),
-          new THREE.LineBasicMaterial({ color: c ? "#84976e" : "#a7b096" }),
-        );
-        g.add(edges);
+        g.add(new THREE.LineSegments(cellEdges, edgeMaterial));
         k.ball([0.09, -0.13, 0.03], [0.07, 0.085, 0.07], green, g);
         cells.push({ g, c, r, wall });
       }
+    }
     const labels = [
       k.label(
         [-2.4, 2.3, 0],
@@ -468,12 +493,7 @@ export default {
       }
       return selected;
     };
-    const proteasomeFront = proteasome.children
-      .filter((o) => o.geometry === protSub)
-      .reduce(
-        (front, o) => (!front || o.position.z > front.position.z ? o : front),
-        null,
-      );
+    const anchorRNA = bindSurfaceLabel(labels[4], rnaNucleotides, [0, 0, 1]);
     const labelAnchors = [
       bindSurfaceLabel(
         labels[0],
@@ -484,7 +504,6 @@ export default {
       bindSurfaceLabel(labels[1], proteasomeFront, [0, 0, 1]),
       bindSurfaceLabel(labels[2], arfDNA.children[0], [0, 0, 1]),
       bindSurfaceLabel(labels[3], repressorBody.children[0], [0, 0, 1]),
-      bindSurfaceLabel(labels[4], rnaNucleotides, [0, 0, 1], 39),
       bindSurfaceLabel(
         labels[5],
         cells.find(({ c, r }) => c === 1 && r === 2).wall,
@@ -494,9 +513,7 @@ export default {
     ];
     // Label 6 describes the open nuclear region/specimen, not a molecule.
     let lastDNACenter = NaN,
-      lastDNAOpening = NaN,
-      lastRNACenter = NaN,
-      lastRNATranscription = NaN;
+      lastDNAOpening = NaN;
     return {
       group,
       camera: { position: [0, 1.1, 12.4], target: [-0.15, 0, 0] },
@@ -533,16 +550,12 @@ export default {
         repressor.visible = loss < 0.995;
         corepressor.visible = bind < 0.5;
         tags.visible = on && tag > 0.001;
-        tags.scale.setScalar(1);
         tagA
           .copy(repressor.position)
           .addScaledVector(bodyOffset, substrateScale);
-        tagB.set(tagA.x + 0.1, tagA.y + 0.35, tagA.z);
-        tags.position.set(
-          tagB.x + (1.4 - tagB.x) * detach,
-          tagB.y + (1.87 - tagB.y) * detach,
-          tagB.z + (0.22 - tagB.z) * detach,
-        );
+        tags.position
+          .set(tagA.x + 0.1, tagA.y + 0.35, tagA.z)
+          .lerp(recyclingSite, detach);
         if (tag < 1) {
           tags.position.x = -1.1 + (tags.position.x + 1.1) * tag;
           tags.position.y = 0.9 + (tags.position.y - 0.9) * tag;
@@ -574,19 +587,12 @@ export default {
           tagA.y + (1.3 - tagA.y) * t * unfold,
           tagA.z * (1 - t * unfold),
         ];
-        for (let i = 0; i <= 64; i++) {
-          writer.bead(substrateJoints, i, substratePoint(i / 64), threadRadius);
-          if (i < 64)
-            writer.segment(
-              substrateSegments,
-              i,
-              substratePoint(i / 64),
-              substratePoint((i + 1) / 64),
-              threadRadius,
-            );
-        }
-        writer.finish(substrateSegments);
-        writer.finish(substrateJoints);
+        traceChain(
+          substrateSegments,
+          substratePoint,
+          threadRadius,
+          substrateJoints,
+        );
         for (let i = 0; i < fragments.length; i++) {
           const f = fragments[i];
           f.visible = loss > 0.05 && p < 0.83;
@@ -604,24 +610,11 @@ export default {
         // exact instance buffers while other stages advance or controls change.
         if (center !== lastDNACenter || opening !== lastDNAOpening) {
           for (let strand = 0; strand < 2; strand++) {
-            for (let i = 0; i < dnaSegments; i++)
-              writer.segment(
-                dnaRails[strand],
-                i,
-                dnaPoint(
-                  -3.6 + (i / dnaSegments) * 5.3,
-                  strand,
-                  center,
-                  opening * 0.96,
-                ),
-                dnaPoint(
-                  -3.6 + ((i + 1) / dnaSegments) * 5.3,
-                  strand,
-                  center,
-                  opening * 0.96,
-                ),
-                0.035,
-              );
+            traceChain(
+              dnaRails[strand],
+              (t) => dnaPoint(-3.6 + t * 5.3, strand, center, opening * 0.96),
+              0.035,
+            );
             for (let i = 0; i < pairCount; i++) {
               const x = -3.55 + (i / (pairCount - 1)) * 5.2,
                 a = dnaPoint(x, strand, center, opening * 0.96),
@@ -642,39 +635,22 @@ export default {
                 0.032,
               );
             }
-            writer.finish(dnaRails[strand]);
             writer.finish(phosphates[strand]);
             writer.finish(bases[strand]);
           }
           lastDNACenter = center;
           lastDNAOpening = opening;
         }
-        rnaRails.visible = rnaNucleotides.visible = tx > 0.005;
-        if (center !== lastRNACenter || tx !== lastRNATranscription) {
-          const rnaPoint = (t) => {
-            const d = t * tx * 1.46;
-            return [
-              center - d * 0.42,
-              -1.91 + d * 0.83,
-              0.21 + Math.sin(d * 5) * 0.09,
-            ];
-          };
-          for (let i = 0; i <= 55; i++) {
-            writer.bead(rnaNucleotides, i, rnaPoint(i / 55), 0.037);
-            if (i < 55)
-              writer.segment(
-                rnaRails,
-                i,
-                rnaPoint(i / 55),
-                rnaPoint((i + 1) / 55),
-                0.026,
-              );
-          }
-          writer.finish(rnaRails);
-          writer.finish(rnaNucleotides);
-          lastRNACenter = center;
-          lastRNATranscription = tx;
+        rnaRails.visible = rnaNucleotides.visible = pol.visible;
+        rnaRails.position.x = rnaNucleotides.position.x = center;
+        const links = Math.max(1, Math.round(55 * tx));
+        if (rnaRails.count !== links) {
+          rnaRails.count = links;
+          rnaNucleotides.count = links + 1;
+          writer.finish(rnaRails, false);
+          writer.finish(rnaNucleotides, false);
         }
+        anchorRNA(Math.round(39 * tx));
         for (const { g, c, r } of cells) {
           const stretch = 1 + growth * (c ? 0.36 : 0.08);
           g.scale.y = stretch;

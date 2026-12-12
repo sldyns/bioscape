@@ -22,17 +22,18 @@ export function skeletonNetwork() {
     tube(g, p, 0.017, "#8caeaa", "microtubules", 96);
   }
   // A cortical mesh follows the inner cell boundary rather than the radial tracks.
+  const cortex = (t, a) => [
+    Math.sin(t) * Math.cos(a) * 2.74,
+    Math.sin(t) * Math.sin(a) * 2.94,
+    Math.cos(t) * 2.24,
+  ];
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * TAU,
       p = [];
     for (let j = 0; j <= 36; j++) {
       const t = 0.75 + (j / 36) * 1.5,
         phi = a + 0.13 * Math.sin(t * 4 + i);
-      p.push([
-        Math.sin(t) * Math.cos(phi) * 2.79,
-        Math.sin(t) * Math.sin(phi) * 3.01,
-        Math.cos(t) * 2.28,
-      ]);
+      p.push(cortex(t, phi));
     }
     tube(g, p, 0.012, "#a8bc96", "actin", 80);
   }
@@ -41,30 +42,32 @@ export function skeletonNetwork() {
     for (let j = 0; j <= 80; j++) {
       const a = (j / 80) * TAU,
         t = 0.84 + i * 0.17 + 0.035 * Math.sin(a * 7 + i);
-      p.push([
-        Math.sin(t) * Math.cos(a) * 2.79,
-        Math.sin(t) * Math.sin(a) * 3.01,
-        Math.cos(t) * 2.28,
-      ]);
+      p.push(cortex(t, a));
     }
     tube(g, p, 0.011, "#a8bc96", "actin", 160);
   }
   // Intermediate filaments form a perinuclear cage connected toward the periphery.
   for (let i = 0; i < 14; i++) {
+    // Tilt each loop about its radial axis. Opposite meridians otherwise
+    // trace the same ellipse and all fourteen tubes pile up at the poles.
     const a = (i / 14) * TAU,
+      x = Math.cos(a),
+      z = Math.sin(a),
       p = [];
     for (let j = 0; j <= 36; j++) {
-      const t = (j / 36) * TAU;
-      const angle = t + 0.05 * Math.sin(t * 3 + a);
+      const t = (j / 36) * TAU,
+        radial = Math.cos(t),
+        height = Math.sin(t),
+        tilt = 0.24 * height;
       p.push([
-        -0.45 + Math.cos(angle) * Math.cos(a) * 1.31,
-        0.36 + Math.sin(angle) * 1.43,
-        0.5 + Math.cos(angle) * Math.sin(a) * 1.15,
+        -0.45 + (x * radial - z * tilt) * 1.31,
+        0.36 + height * 1.39,
+        0.5 + (z * radial + x * tilt) * 1.15,
       ]);
     }
     tube(g, p, 0.014, "#a7a3bb", "intermediate", 110);
     const start = p[(i * 7 + 3) % 36],
-      phi = Math.atan2((start[1] - 0.36) / 1.43, (start[0] + 0.45) / 1.31);
+      phi = Math.atan2((start[1] - 0.36) / 1.39, (start[0] + 0.45) / 1.31);
     tube(
       g,
       [
@@ -90,9 +93,26 @@ export function skeletonNetwork() {
   };
   return g;
 }
+// Each subunit has its own transform and picking metadata. Geometry and
+// finishes can be shared within one detail build before batching.
+export function subunitFactory(g, geometry, id) {
+  const materials = new Map();
+  return (color) => {
+    const material = materials.get(color);
+    if (!material) {
+      const first = mesh(g, geometry, color, id);
+      materials.set(color, first.material);
+      return first;
+    }
+    const m = new THREE.Mesh(geometry, material);
+    m.userData.hitId = id;
+    g.add(m);
+    return m;
+  };
+}
 function microtubule() {
   const g = new THREE.Group(),
-    geo = proteinGeometry(),
+    subunit = subunitFactory(g, proteinGeometry(), "tubulinDimer"),
     rows = 18,
     r = 0.38,
     rise = 0.145;
@@ -100,7 +120,7 @@ function microtubule() {
     for (let j = 0; j < rows; j++) {
       const a = (p / 13) * TAU,
         shift = (p / 13) * 3 * rise,
-        m = mesh(g, geo, j % 2 ? "#759e9c" : "#bdccc0", "tubulinDimer");
+        m = subunit(j % 2 ? "#759e9c" : "#bdccc0");
       m.position.set(
         Math.cos(a) * r,
         (j - (rows - 1) / 2) * rise + shift,
@@ -114,12 +134,12 @@ function microtubule() {
     {
       zh: "＋端 · β 亚基朝外",
       en: "Plus end · β exposed",
-      position: [0.3, 1.65, 0],
+      position: [0.336, 1.634, 0.177],
     },
     {
       zh: "−端 · α 亚基朝外",
       en: "Minus end · α exposed",
-      position: [0, -1.4, 0],
+      position: [0.38, -1.2325, 0],
     },
     { zh: "中空管腔", en: "Hollow lumen", position: [0, 1.5, 0] },
   ];
@@ -127,10 +147,10 @@ function microtubule() {
 }
 function actin() {
   const g = new THREE.Group(),
-    geo = proteinGeometry();
+    subunit = subunitFactory(g, proteinGeometry(), "actin");
   for (let i = 0; i < 44; i++) {
     const a = i * THREE.MathUtils.degToRad(-166.7),
-      m = mesh(g, geo, i % 2 ? "#9fb993" : "#7da68d", "actin");
+      m = subunit(i % 2 ? "#9fb993" : "#7da68d");
     m.position.set(
       Math.cos(a) * 0.067,
       (i - 21.5) * 0.11,

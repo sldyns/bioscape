@@ -124,6 +124,19 @@ export default {
         slots.push([x, z]);
       }
     const write = instanceWriter();
+    function placeLipid({ sign, heads, tails }, i, x, z, blocked) {
+      write.bead(heads, i, [x, sign * 0.24, z], blocked ? 0 : 0.07);
+      const radius = blocked ? 0 : 0.018;
+      for (let chain = 0; chain < 2; chain++) {
+        const dx = (chain - 0.5) * 0.055,
+          kink = chain ? 0.028 : 0,
+          a = [x + dx, sign * 0.18, z],
+          b = [x + dx + kink, sign * 0.095, z + 0.018],
+          c = [x + dx + kink, sign * 0.016, z + 0.01];
+        write.segment(tails, i * 4 + chain * 2, a, b, radius);
+        write.segment(tails, i * 4 + chain * 2 + 1, b, c, radius);
+      }
+    }
     const lipidLayers = [];
     for (const sign of [-1, 1]) {
       const heads = instances(
@@ -140,19 +153,9 @@ export default {
         slots.length * 4,
         `membrane-${sign}-paired-kinked-tails`,
       );
-      lipidLayers.push({ sign, heads, tails });
-      slots.forEach(([x, z], i) => {
-        write.bead(heads, i, [x, sign * 0.24, z], 0.07);
-        for (let chain = 0; chain < 2; chain++) {
-          const dx = (chain - 0.5) * 0.055,
-            kink = chain ? 0.028 : 0,
-            a = [x + dx, sign * 0.18, z],
-            b = [x + dx + kink, sign * 0.095, z + 0.018],
-            c = [x + dx + kink, sign * 0.016, z + 0.01];
-          write.segment(tails, i * 4 + chain * 2, a, b, 0.018);
-          write.segment(tails, i * 4 + chain * 2 + 1, b, c, 0.018);
-        }
-      });
+      const layer = { sign, heads, tails };
+      lipidLayers.push(layer);
+      slots.forEach(([x, z], i) => placeLipid(layer, i, x, z, false));
       write.finish(heads);
       write.finish(tails);
     }
@@ -398,21 +401,27 @@ export default {
     k.ball([0, 0, 0], [0.17, 0.09, 0.12], gold, donor);
     k.ball([0.2, 0, 0], [0.13, 0.1, 0.1], gold, donor);
     k.segment([0, 0, 0], [0.22, 0, 0], 0.035, gold, donor);
-    const pmarks = Array.from({ length: 5 }, () =>
-      k.ball([0, 0, 0], 0.072, gold),
-    );
-    const electrons = Array.from({ length: 5 }, (_, i) => {
-      const electron = k.ball([0, 0, 0], 0.033, gold);
-      electron.name = `rbohd-electron-${i}`;
-      return electron;
-    });
+    function markers(name, radius) {
+      return Array.from({ length: 5 }, (_, i) => {
+        const marker = k.ball([0, 0, 0], radius, gold);
+        marker.name = `${name}-${i}`;
+        return marker;
+      });
+    }
+    const pmarks = markers("phosphorylation", 0.072),
+      electrons = markers("rbohd-electron", 0.033);
     const ros = Array.from({ length: 12 }, (_, i) => {
       const g = new THREE.Group();
       g.name = `apoplastic-ros-${i}`;
       group.add(g);
       k.ball([-0.055, 0, 0], 0.069, rose, g);
       k.ball([0.055, 0, 0], 0.069, rose, g);
-      return g;
+      return {
+        g,
+        dx: Math.cos(i * 2.4) * (0.62 + i * 0.045),
+        dy: 0.42 + i * 0.085,
+        dz: Math.sin(i * 2.4) * 0.4,
+      };
     });
     const labels = [
       k.label([-3.3, 2.8, 0], "质外体", "Apoplast", 2),
@@ -443,7 +452,7 @@ export default {
       bindSurfaceLabel(labels[4], bikDomain.children[0], [0, 0, 1]),
       bindSurfaceLabel(labels[5], oxidaseDomain.children[0], [0, 0, 1]),
       bindSurfaceLabel(labels[6], peptide.children[9], [0, 0, 1]),
-      bindSurfaceLabel(labels[7], ros[0].children[1], [0, 0, 1]),
+      bindSurfaceLabel(labels[7], ros[0].g.children[1], [0, 0, 1]),
       bindSurfaceLabel(labels[8], donor.children[0], [0, 0, 1]),
       bindSurfaceLabel(
         labels[9],
@@ -485,30 +494,8 @@ export default {
             if (blocked === blockedSlots[i]) continue;
             blockedSlots[i] = blocked;
             changed = true;
-            for (const { sign, heads, tails } of lipidLayers) {
-              write.bead(heads, i, [x, sign * 0.24, z], blocked ? 0 : 0.07);
-              for (let chain = 0; chain < 2; chain++) {
-                const dx = (chain - 0.5) * 0.055,
-                  kink = chain ? 0.028 : 0,
-                  a = [x + dx, sign * 0.18, z],
-                  b = [x + dx + kink, sign * 0.095, z + 0.018],
-                  c = [x + dx + kink, sign * 0.016, z + 0.01];
-                write.segment(
-                  tails,
-                  i * 4 + chain * 2,
-                  a,
-                  b,
-                  blocked ? 0 : 0.018,
-                );
-                write.segment(
-                  tails,
-                  i * 4 + chain * 2 + 1,
-                  b,
-                  c,
-                  blocked ? 0 : 0.018,
-                );
-              }
-            }
+            for (const layer of lipidLayers)
+              placeLipid(layer, i, x, z, blocked);
           }
           if (changed)
             for (const { heads, tails } of lipidLayers) {
@@ -533,7 +520,6 @@ export default {
         pmarks.forEach((m, i) => {
           m.visible =
             on && (i < 2 ? p >= 0.49 : i === 2 ? p >= 0.51 : signal === 1);
-          m.name = `phosphorylation-${i}`;
           m.position.set(
             i === 0
               ? -2 + flsKinase.position.x
@@ -546,10 +532,10 @@ export default {
             0.36,
           );
         });
+        const flow = ease(output, 0, 0.06);
         electrons.forEach((e, i) => {
           const t = (p * 2.6 + i / 5) % 1;
-          const weight =
-            ease(output, 0, 0.06) * ease(t, 0, 0.12) * (1 - ease(t, 0.88, 1));
+          const weight = flow * ease(t, 0, 0.12) * (1 - ease(t, 0.88, 1));
           e.scale.setScalar(0.033 * weight);
           e.visible = on && weight > 0;
           e.position.set(
@@ -558,19 +544,15 @@ export default {
             0.12,
           );
         });
-        ros.forEach((g, i) => {
+        ros.forEach(({ g, dx, dy, dz }, i) => {
           const t = clamp((p - 0.72 - i * 0.013) / 0.22);
           g.visible = on && t > 0;
-          g.position.set(
-            2.2 + Math.cos(i * 2.4) * t * (0.62 + i * 0.045),
-            0.53 + t * (0.42 + i * 0.085),
-            Math.sin(i * 2.4) * t * 0.4,
-          );
-          g.scale.setScalar(0.6 + t * 0.4);
+          g.position.set(2.2 + dx * t, 0.53 + dy * t, dz * t);
+          g.scale.setScalar(0.6 * ease(t, 0, 0.15) + t * 0.4);
         });
         for (const anchor of labelAnchors) anchor();
         labels[6].active = peptide.visible;
-        labels[7].active = ros[0].visible;
+        labels[7].active = ros[0].g.visible;
         labels[8].active = donor.visible && output > 0.01;
         group.userData = {
           process: "plantDefense",

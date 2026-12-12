@@ -57,8 +57,6 @@ function create({ rootId = "cell" } = {}) {
     { group, material, ball, segment, ring, label } = k;
   const details = energyDetails(k);
   const yeast = rootId === "yeast";
-  const lipid = material("#a7bcb1"),
-    tails = material("#d2dacf");
   const protein = material("#687e95"),
     copper = material("#bc9180"),
     teal = material("#729c94");
@@ -70,8 +68,7 @@ function create({ rootId = "cell" } = {}) {
     emissive: "#32748c",
     emissiveIntensity: 0.3,
   });
-  const atpMat = material("#b49fc2"),
-    pale = material("#dad2c8");
+  const pale = material("#dad2c8");
   const membrane = details.bilayer({
     length: 9,
     depth: 1.65,
@@ -134,17 +131,6 @@ function create({ rootId = "cell" } = {}) {
   const rotor = new THREE.Group();
   rotor.position.set(3.15, 0, 0);
   group.add(rotor);
-  for (let i = 0; i < 10; i++) {
-    const a = (i * Math.PI) / 5;
-    ball(
-      [Math.cos(a) * 0.31, 0, Math.sin(a) * 0.31],
-      [0.1, 0.32, 0.1],
-      copper,
-      rotor,
-    );
-  }
-  segment([0, 0, 0], [0, -1.27, 0], 0.08, atpMat, rotor);
-  ball([0.17, -1.2, 0], [0.17, 0.2, 0.12], atpMat, rotor);
   details.synthase(
     group,
     rotor,

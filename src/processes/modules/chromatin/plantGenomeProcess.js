@@ -1,5 +1,5 @@
 import { THREE, sceneKit, clamp, ease, bilingual as B } from "../../kit.js";
-import { dynamicTube, rightHandedDuplex } from "./geometry.js";
+import { strandTube, rightHandedDuplex } from "./geometry.js";
 import {
   duplexDetails,
   nucleotideDetails,
@@ -22,13 +22,8 @@ function create() {
     const root = new THREE.Group();
     root.position.set(...center);
     group.add(root);
+    const mat = k.material(color, { side: THREE.DoubleSide });
     for (const shrink of [1, 0.89]) {
-      const mat = k.material(color, {
-        side: THREE.DoubleSide,
-        transparent: false,
-        opacity: 1,
-        depthWrite: true,
-      });
       const half = k.mesh(
         new THREE.SphereGeometry(1, 48, 24, Math.PI, Math.PI),
         mat,
@@ -63,12 +58,7 @@ function create() {
       );
       cut.setIndex(indices);
       cut.computeVertexNormals();
-      const face = k.mesh(
-        cut,
-        k.material(color, { side: THREE.DoubleSide }),
-        [0, 0, 0],
-        root,
-      );
+      const face = k.mesh(cut, mat, [0, 0, 0], root);
       face.name = "envelope-membrane-cut-thickness";
     }
     root.name = "double-envelope-open-front-cutaway";
@@ -95,60 +85,62 @@ function create() {
   shell([2.75, 1.65, 0], [1.7, 1.22, 0.7], "#88a78b");
   shell([2.75, -1.65, 0], [1.7, 1.06, 0.7], "#b39381");
   // Folded nuclear DNA and organelle nucleoids, not literal circular genome maps.
+  function genomeDuplex(curve, organelle = null) {
+    const nuclear = organelle === null;
+    const { sampleA, sampleB } = rightHandedDuplex(
+      (s, out) => curve.getPoint(s, out),
+      nuclear ? 0.035 : 0.025,
+      nuclear ? 180 : 130,
+    );
+    const count = nuclear ? 180 : 120,
+      radius = nuclear ? 0.023 : 0.018;
+    const a = strandTube(group, nuclear ? nuclearDNA : orgDNA, count, radius),
+      b = strandTube(
+        group,
+        k.material(nuclear ? "#c0b3cb" : "#a8bcc2"),
+        count,
+        radius,
+      );
+    const prefix = nuclear ? "nuclear" : `organelle-${organelle}`;
+    a.mesh.name = `${prefix}-DNA-A`;
+    b.mesh.name = `${prefix}-DNA-B`;
+    a.update(sampleA);
+    b.update(sampleB);
+    duplexDetails(k, group, nuclear ? 70 : 38, nuclear ? 0.016 : 0.014).update(
+      sampleA,
+      sampleB,
+    );
+    return curve.getPoint(0.5).toArray();
+  }
   const nuclearPoints = [];
   for (let i = 0; i <= 90; i++) {
     const t = i / 90;
-    nuclearPoints.push([
-      -3.85 + 1.7 * t,
-      0.6 * Math.sin(t * Math.PI * 4),
-      -0.14 + 0.12 * Math.cos(t * Math.PI * 7),
-    ]);
+    nuclearPoints.push(
+      new THREE.Vector3(
+        -3.85 + 1.7 * t,
+        0.6 * Math.sin(t * Math.PI * 4),
+        -0.14 + 0.12 * Math.cos(t * Math.PI * 7),
+      ),
+    );
   }
-  const nuclearCurve = new THREE.CatmullRomCurve3(
-    nuclearPoints.map((p) => new THREE.Vector3(...p)),
-  );
-  const nuclearDuplex = rightHandedDuplex(
-    (s, out) => nuclearCurve.getPoint(s, out),
-    0.035,
-    180,
-  );
-  const { sampleA: nuclearA, sampleB: nuclearB } = nuclearDuplex;
-  const na = dynamicTube(group, nuclearDNA, 180, 0.023),
-    nb = dynamicTube(group, k.material("#c0b3cb"), 180, 0.023);
-  na.mesh.name = "nuclear-DNA-A";
-  nb.mesh.name = "nuclear-DNA-B";
-  na.update(nuclearA);
-  nb.update(nuclearB);
-  duplexDetails(k, group, 70, 0.016).update(nuclearA, nuclearB);
+  const nuclearAnchor = genomeDuplex(new THREE.CatmullRomCurve3(nuclearPoints));
   const organelleGenomeAnchors = [];
   for (let organelle = 0; organelle < 2; organelle++) {
     const y = organelle === 0 ? 2.13 : -1.29;
     const points = [];
     for (let i = 0; i <= 45; i++) {
       const t = i / 45;
-      points.push([
-        2.25 + 1.35 * t,
-        y + 0.13 * Math.sin(t * 18),
-        -0.08 + 0.14 * Math.sin(t * 8),
-      ]);
+      points.push(
+        new THREE.Vector3(
+          2.25 + 1.35 * t,
+          y + 0.13 * Math.sin(t * 18),
+          -0.08 + 0.14 * Math.sin(t * 8),
+        ),
+      );
     }
-    const curve = new THREE.CatmullRomCurve3(
-      points.map((p) => new THREE.Vector3(...p)),
+    organelleGenomeAnchors.push(
+      genomeDuplex(new THREE.CatmullRomCurve3(points), organelle),
     );
-    organelleGenomeAnchors.push(curve.getPoint(0.5).toArray());
-    const duplex = rightHandedDuplex(
-      (s, out) => curve.getPoint(s, out),
-      0.025,
-      130,
-    );
-    const { sampleA: da, sampleB: db } = duplex;
-    const strandA = dynamicTube(group, orgDNA, 120, 0.018),
-      strandB = dynamicTube(group, k.material("#a8bcc2"), 120, 0.018);
-    strandA.mesh.name = `organelle-${organelle}-DNA-A`;
-    strandB.mesh.name = `organelle-${organelle}-DNA-B`;
-    strandA.update(da);
-    strandB.update(db);
-    duplexDetails(k, group, 38, 0.014).update(da, db);
     if (organelle === 1)
       k.tube(
         [
@@ -288,24 +280,24 @@ function create() {
     }
   }
   const mrnas = [
-    dynamicTube(group, rnaMat, 70, 0.034),
-    dynamicTube(group, rnaMat, 70, 0.034),
+    strandTube(group, rnaMat, 70, 0.034),
+    strandTube(group, rnaMat, 70, 0.034),
   ];
   const messageDetails = [
     nucleotideDetails(k, group, 24, "#d8b488", 0.02),
     nucleotideDetails(k, group, 24, "#d8b488", 0.02),
   ];
   const chains = [
-    dynamicTube(group, cpProtein, 100, 0.052),
-    dynamicTube(group, mtProtein, 100, 0.052),
+    strandTube(group, cpProtein, 100, 0.052),
+    strandTube(group, mtProtein, 100, 0.052),
   ];
   const localRNA = [
-    dynamicTube(group, rnaMat, 45, 0.025),
-    dynamicTube(group, rnaMat, 45, 0.025),
+    strandTube(group, rnaMat, 45, 0.025),
+    strandTube(group, rnaMat, 45, 0.025),
   ];
   const localProducts = [
-    dynamicTube(group, k.material("#5d8b70"), 70, 0.035),
-    dynamicTube(group, k.material("#937267"), 70, 0.035),
+    strandTube(group, k.material("#5d8b70"), 70, 0.035),
+    strandTube(group, k.material("#937267"), 70, 0.035),
   ];
   // Local ribosomes and their message paths do not move in this process.
   // Build these complete tubes once; playback only changes their visibility.
@@ -322,12 +314,7 @@ function create() {
     k.ball([0, 0, 0], 0.083, tagMat),
   ];
   const labels = [
-    k.label(
-      nuclearCurve.getPoint(0.5).toArray(),
-      "细胞核 · 核基因组",
-      "Nucleus · nuclear genome",
-      10,
-    ),
+    k.label(nuclearAnchor, "细胞核 · 核基因组", "Nucleus · nuclear genome", 10),
     k.label(
       organelleGenomeAnchors[0],
       "叶绿体 · 叶绿体基因组",
@@ -348,18 +335,8 @@ function create() {
     ),
     k.label(importPores[0].position.toArray(), "TOC / TIC", "TOC / TIC", 6),
     k.label(importPores[1].position.toArray(), "TOM / TIM", "TOM / TIM", 6),
-    k.label(
-      [2.05, 0.62, 0.2],
-      "核编码 → 基质导入",
-      "Nuclear encoded → stroma import",
-      5,
-    ),
-    k.label(
-      [2.06, -0.6, 0.2],
-      "核编码 → 线粒体基质",
-      "Nuclear encoded → matrix import",
-      5,
-    ),
+    k.label([], "核编码 → 叶绿体基质", "Nuclear encoded → stroma", 5),
+    k.label([], "核编码 → 线粒体基质", "Nuclear encoded → matrix", 5),
     k.label(
       [-3, -1.9, 0],
       "拟南芥叶肉细胞 · 局部切面",
@@ -383,16 +360,19 @@ function create() {
     engage = 0;
   const chainSample = (s, out, index) => {
     const y = index === 0 ? 1.65 : -1.65;
-    const lead = -0.25 + 0.82 * grow + 2.12 * importP;
-    const x = lead - 0.84 * grow * (1 - s),
-      wave = (1 - fold) * 0.07 * Math.sin(s * 18);
-    const foldedX = 2.25 + 0.23 * Math.sin(s * 15),
-      foldedY = y + 0.22 * Math.cos(s * 15),
-      foldedZ = 0.08 + 0.15 * Math.sin(s * 22);
+    // Keep the wavelength fixed as the chain grows. Compressing a full
+    // sinusoid into the first few residues folds the tube back through itself.
+    const contour = s * grow,
+      straight = 1 - fold;
+    const x = -0.25 - 0.02 * grow + 2.12 * importP + 0.84 * contour;
+    // Advance along the import axis as the peptide coils. Reversing x
+    // during this interpolation made successive turns intersect.
     out.set(
-      x * (1 - fold) + foldedX * fold,
-      y + wave * (1 - fold) + (foldedY - y) * fold,
-      0.08 * (1 - fold) + foldedZ * fold,
+      x * straight + (2.02 + 0.46 * s) * fold,
+      y +
+        0.07 * straight * straight * Math.sin(contour * 12) +
+        0.18 * Math.cos(s * 10) * fold,
+      0.08 + 0.15 * Math.sin(s * 10) * fold,
     );
     // C-terminal end (s=0) remains on the cytosolic ribosome until release.
     out.x += (0.03 + 0.02 * grow) * attached;
@@ -400,6 +380,17 @@ function create() {
     out.z += 0.13 * attached;
     return out;
   };
+  const imported = [labels[6].text, labels[7].text],
+    retained = [
+      B(
+        "定位肽删除 · 前体留在胞质",
+        "Transit peptide removed · precursor in cytosol",
+      ),
+      B(
+        "前导序列删除 · 前体留在胞质",
+        "Presequence removed · precursor in cytosol",
+      ),
+    ];
   const routeScratch = new THREE.Vector3();
   function messageSample(s, out, i, tx, exportP) {
     const sign = i === 0 ? 1 : -1;
@@ -431,12 +422,11 @@ function create() {
     attached = 1 - ease(progress, 0.55, 0.59);
     engage = ease(exportP, 0.8, 1);
     for (let i = 0; i < 2; i++) {
-      mrnas[i].mesh.visible = progress > 0.035;
-      mrnas[i].update((s, out) => messageSample(s, out, i, tx, exportP));
-      messageDetails[i].root.visible = progress > 0.035;
-      messageDetails[i].update((s, out) =>
-        messageSample(s, out, i, tx, exportP),
-      );
+      const sample = (s, out) => messageSample(s, out, i, tx, exportP);
+      mrnas[i].mesh.visible = messageDetails[i].root.visible = progress > 0.035;
+      mrnas[i].update(sample);
+      messageDetails[i].update(sample);
+      labels[6 + i].text = importEnabled ? imported[i] : retained[i];
       chains[i].mesh.visible = progress > 0.345;
       chains[i].update((s, out) => chainSample(s, out, i));
       chainSample(0.5, routeScratch, i).toArray(labels[6 + i].position);
@@ -460,18 +450,6 @@ function create() {
         return out;
       });
     }
-    labels[6].text = importEnabled
-      ? B("核编码 → 叶绿体基质", "Nuclear encoded → stroma")
-      : B(
-          "定位肽删除 · 前体留在胞质",
-          "Transit peptide removed · precursor in cytosol",
-        );
-    labels[7].text = importEnabled
-      ? B("核编码 → 线粒体基质", "Nuclear encoded → matrix")
-      : B(
-          "前导序列删除 · 前体留在胞质",
-          "Presequence removed · precursor in cytosol",
-        );
     Object.assign(group.userData, {
       process: "plantGenome",
       species: "Arabidopsis mesophyll",

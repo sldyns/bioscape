@@ -35,7 +35,17 @@ export function line(g, points, r, color, id, closed = false) {
     id,
   );
 }
-export function surface(fn, nu = 100, nv = 64) {
+export function indexedGeometry(pos, uv, idx, normals) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  if (normals)
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  else g.computeVertexNormals();
+  return g;
+}
+export function surface(fn, nu, nv, poles = false) {
   const pos = [],
     uv = [],
     idx = [];
@@ -48,13 +58,17 @@ export function surface(fn, nu = 100, nv = 64) {
     for (let j = 0; j < nv; j++) {
       const a = i * (nv + 1) + j,
         b = a + nv + 1;
-      idx.push(a, b, a + 1, a + 1, b, b + 1);
+      if (!poles || j > 0) idx.push(a, b, a + 1);
+      if (!poles || j + 1 < nv) idx.push(a + 1, b, b + 1);
     }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
+  const g = indexedGeometry(pos, uv, idx);
+  // Every meridian ends at the same two poles, including UV seam vertices.
+  if (poles)
+    for (let i = 0; i <= nu; i++) {
+      const start = i * (nv + 1);
+      g.attributes.normal.setXYZ(start, 0, 1, 0);
+      g.attributes.normal.setXYZ(start + nv, 0, -1, 0);
+    }
   return g;
 }
 // Opaque faces, cut edges and lipid relief share one vertex-colored material

@@ -5,17 +5,14 @@ function create() {
   const k = sceneKit(),
     { group, material, ball, segment, label } = k;
   const details = energyDetails(k);
-  const lipid = material("#a4b9ab"),
-    tail = material("#d1d7c6"),
-    blue = material("#788ea8"),
+  const blue = material("#788ea8"),
     rust = material("#ba927d"),
     green = material("#72988b");
   const proton = material("#d2a15c", {
       emissive: "#805317",
       emissiveIntensity: 0.15,
     }),
-    electron = material("#74aebd"),
-    atp = material("#ac94b7");
+    electron = material("#74aebd");
   const curve = (x) => -0.075 * x * x;
   const membrane = details.bilayer({
     length: 8.5,
@@ -128,17 +125,6 @@ function create() {
   group.add(synthase);
   const rotor = new THREE.Group();
   synthase.add(rotor);
-  for (let i = 0; i < 10; i++) {
-    const a = (i * Math.PI) / 5;
-    ball(
-      [0.27 * Math.cos(a), 0, 0.27 * Math.sin(a)],
-      [0.095, 0.26, 0.095],
-      rust,
-      rotor,
-    );
-  }
-  segment([0, 0, 0], [0, -1.16, 0], 0.08, atp, rotor);
-  ball([0.12, -1.03, 0.07], [0.15, 0.18, 0.1], atp, rotor);
   details.synthase(synthase, rotor, [0, 0, 0], -1.28, 10);
   const quinone = ball([-1, curve(-1), 0.47], [0.18, 0.11, 0.13], electron);
   quinone.name = "ubiquinone-carrier";

@@ -13,6 +13,8 @@ const noticeText = (file) =>
   readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
 export default defineConfig({
   base: "./",
+  // Dynamic reference modules need only their default JSON object.
+  json: { namedExports: false },
   // Historical QA pages are not application dependency entries.
   optimizeDeps: { entries: ["index.html"] },
   plugins: [
@@ -68,8 +70,14 @@ export default defineConfig({
       },
     },
   ],
-  worker: { format: "es" },
+  // Match the main bundle so the worker and the fallback can use one
+  // content-addressed copy of each dynamically imported coordinate table.
+  worker: {
+    format: "es",
+    rollupOptions: { output: { generatedCode: { constBindings: true } } },
+  },
   build: {
+    target: ["es2020", "edge91", "firefox78", "chrome91", "safari14"],
     rollupOptions: {
       output: {
         manualChunks(id) {

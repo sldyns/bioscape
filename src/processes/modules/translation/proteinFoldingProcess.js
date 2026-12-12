@@ -1,6 +1,6 @@
 import { THREE, sceneKit, clamp, ease, bilingual as b } from "../../kit.js";
 import { ribosomeAssembly } from "./ribosomeAssembly.js";
-import { articulatedChain } from "./mechanics.js";
+import { alignBond, articulatedChain } from "./mechanics.js";
 import { labelAnchors, surfacePoint } from "./labelAnchors.js";
 import {
   cutawayLobe,
@@ -276,17 +276,9 @@ function create({ rootId = "cell" } = {}) {
       k.material("#708ca8"),
       0.027,
     );
-  const hbonds = [];
-  for (let i = 0; i < 7; i++) {
-    const x = 0.92 + i * 0.21;
-    const bond = k.segment(
-      [x, -0.58, -0.12],
-      [x, -0.25, -0.14],
-      0.014,
-      k.material("#b5b09a"),
-    );
-    hbonds.push(bond);
-  }
+  const hbonds = Array.from({ length: 7 }, () =>
+    k.mesh(k.cylinder, k.material("#b5b09a"), [0, 0, 0]),
+  );
   const labels = [
     k.label(
       [-3.85, 2.95, 0.2],
@@ -358,6 +350,7 @@ function create({ rootId = "cell" } = {}) {
     [labels[7], chain.beads[0]],
     [labels[8], nucleotideBase],
   ]);
+  let lastLocal, lastFinish, lastFold;
   function update(progress, parameters = {}) {
     const p = clamp(progress),
       held = parameters.cycle === "hold";
@@ -367,16 +360,31 @@ function create({ rootId = "cell" } = {}) {
       fold = held ? 0 : ease(p, 0.69, 0.94);
     const finish = ease(p, 0.41, 0.53);
     continuation.visible = p < 0.41;
-    for (let i = 0; i < n; i++) {
-      const t = i / (n - 1);
-      chain.points[i].copy(extended[i]).lerp(intermediate[i], local);
-      // Completion frees the C end while a short middle segment remains in Hsp70.
-      chain.points[i].x += 0.33 * finish * (1 - t) * (1 - t);
-      chain.points[i].y += 0.4 * finish * (1 - t) * (1 - t);
-      chain.points[i].lerp(folded[i], fold);
+    if (local !== lastLocal || finish !== lastFinish || fold !== lastFold) {
+      for (let i = 0; i < n; i++) {
+        const t = i / (n - 1);
+        chain.points[i].copy(extended[i]).lerp(intermediate[i], local);
+        // Completion frees the C end while a short middle segment remains in Hsp70.
+        chain.points[i].x += 0.33 * finish * (1 - t) * (1 - t);
+        chain.points[i].y += 0.4 * finish * (1 - t) * (1 - t);
+        chain.points[i].lerp(folded[i], fold);
+      }
+      chain.commit();
+      updatePeptideDetails();
+      // Pair alternating residues on the two moving antiparallel strands.
+      for (let i = 0; i < hbonds.length; i++) {
+        hbonds[i].visible = fold > 0.78;
+        alignBond(
+          hbonds[i],
+          chain.points[44 - 2 * i],
+          chain.points[50 + 2 * i],
+          0.014,
+        );
+      }
+      lastLocal = local;
+      lastFinish = finish;
+      lastFold = fold;
     }
-    chain.commit();
-    updatePeptideDetails();
     hsp.position.set(0, -0.75 * (1 - bind) - 1.0 * exchange, -0.08);
     lid.rotation.z = 0.95 * (1 - bind) + 1.05 * exchange;
     phosphate[2].visible = p < 0.31 || exchange > 0.7;
@@ -394,9 +402,6 @@ function create({ rootId = "cell" } = {}) {
       -1.5 - 0.8 * exchange,
       0.23,
     );
-    hbonds.forEach((o) => {
-      o.visible = fold > 0.78;
-    });
     labels[1].active = p < 0.7 || held;
     labels[2].active = p < 0.72 || held;
     labels[4].active = jProtein.visible;

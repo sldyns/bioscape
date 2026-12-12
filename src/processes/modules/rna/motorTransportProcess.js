@@ -267,8 +267,6 @@ export default {
         return mesh;
       }),
     );
-    const neckStart = [0, 0, 0],
-      neckEnd = [0, 0, 0];
     for (let strand = 0; strand < 2; strand++) {
       const points = Array.from({ length: 81 }, (_, i) => {
         const t = i / 80,
@@ -374,12 +372,11 @@ export default {
       dir = new THREE.Vector3(),
       up = new THREE.Vector3(0, 1, 0);
     function link(m, from, to, r) {
-      a.set(...from);
-      z.set(...to);
-      dir.copy(z).sub(a);
-      m.position.copy(a).add(z).multiplyScalar(0.5);
-      m.scale.set(r, dir.length(), r);
-      m.quaternion.setFromUnitVectors(up, dir.normalize());
+      dir.subVectors(to, from);
+      const length = dir.length();
+      m.position.copy(from).add(to).multiplyScalar(0.5);
+      m.scale.set(r, length, r);
+      m.quaternion.setFromUnitVectors(up, dir.divideScalar(length || 1));
     }
     const labels = [
       k.label([-3.55, -1.9, 0], "负端 −", "Minus end −", 2),
@@ -465,27 +462,25 @@ export default {
         const offset = sign * (foot[i] - mean),
           lift = i === movingHead ? Math.sin(fraction * Math.PI) * 0.28 : 0;
         kh[i].position.set(offset, -0.36 + lift, i ? 0.1 : -0.1);
+        a.set(offset, -0.3 + lift, kh[i].position.z);
         for (let j = 0; j < 8; j++) {
-          for (let end = 0; end < 2; end++) {
-            const point = end ? neckEnd : neckStart,
-              t = (j + end) / 8;
-            point[0] =
-              offset * (1 - t) + Math.sin(Math.PI * t) * (i ? 0.12 : -0.12);
-            point[1] = (-0.3 + lift) * (1 - t) + 0.42 * t;
-            point[2] = (i ? 0.1 : -0.1) * (1 - t) + Math.sin(Math.PI * t) * 0.1;
-          }
-          link(kl[i][j], neckStart, neckEnd, 0.045);
+          const t = (j + 1) / 8,
+            bow = Math.sin(Math.PI * t);
+          z.set(
+            offset * (1 - t) + bow * (i ? 0.12 : -0.12),
+            (-0.3 + lift) * (1 - t) + 0.42 * t,
+            kh[i].position.z * (1 - t) + bow * 0.1,
+          );
+          link(kl[i][j], a, z, 0.045);
+          a.copy(z);
         }
         const dx = offset + sign * 0.23;
         dh[i].position.set(dx, 0.25 + lift, i ? 0.13 : -0.13);
         db[i].position.set(offset, -0.42 + lift, i ? 0.13 : -0.13);
-        link(
-          ds[i],
-          [dx, 0.2 + lift, i ? 0.13 : -0.13],
-          [offset, -0.42 + lift, i ? 0.13 : -0.13],
-          0.044,
-        );
-        link(dt[i], [dx, 0.52 + lift, i ? 0.13 : -0.13], [0, 1.16, 0], 0.072);
+        a.set(dx, 0.2 + lift, dh[i].position.z);
+        link(ds[i], a, db[i].position, 0.044);
+        a.y = 0.52 + lift;
+        link(dt[i], a, z.set(0, 1.16, 0), 0.072);
       }
       for (const updateAnchor of updateLabelAnchors) updateAnchor();
       if (isDynein) updateDyneinAnchor();

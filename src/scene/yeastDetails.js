@@ -26,18 +26,14 @@ function openJunction(mesh, intoOther, radii) {
   // Most wall particles are nowhere near the bud. Preserve their indexed geometry.
   if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
   const bounds = mesh.geometry.boundingBox.clone().applyMatrix4(intoOther);
-  const nearest = ["x", "y", "z"].map((axis, i) => {
-    const lo = bounds.min[axis],
-      hi = bounds.max[axis];
-    return (lo > 0 ? lo : hi < 0 ? -hi : 0) / radii[i];
-  });
-  if (nearest.reduce((sum, v) => sum + v * v, 0) >= 1) return;
-  retainSurface(mesh, (p) => {
-    const q = V(...p).applyMatrix4(intoOther);
-    return (
-      (q.x / radii[0]) ** 2 + (q.y / radii[1]) ** 2 + (q.z / radii[2]) ** 2 - 1
-    );
-  });
+  const scale = V(...radii);
+  const nearest = bounds.clampPoint(V(), V());
+  if (nearest.divide(scale).lengthSq() >= 1) return;
+  const q = V();
+  retainSurface(
+    mesh,
+    (p) => q.fromArray(p).applyMatrix4(intoOther).divide(scale).lengthSq() - 1,
+  );
 }
 function glycan(g, base, id, size = 1) {
   // Smooth, bounded shape variation keeps each connected glycan distinct.
@@ -81,64 +77,60 @@ function glycan(g, base, id, size = 1) {
         }),
       );
     }
+  // Each branch starts on an existing backbone sugar. Draw that site once.
+  const bead = ball(g, base, Array(3).fill(0.026 * size), "#d0c29e", id);
   for (const p of paths) {
     tube(g, p, 0.014 * size, "#c3b48d", id);
-    p.forEach((v) =>
-      ball(
-        g,
-        v.toArray(),
-        [0.026 * size, 0.026 * size, 0.026 * size],
-        "#d0c29e",
-        id,
-      ),
-    );
+    for (let i = 1; i < p.length; i++) {
+      const sugar = bead.clone();
+      sugar.position.copy(p[i]);
+      g.add(sugar);
+    }
   }
 }
-function wallPatch({ only = null } = {}) {
+function wallPatch(includeMannan = true) {
   const g = new T.Group();
-  let strands = [];
-  if (only !== "yeastMannan") {
-    strands = Array.from({ length: 10 }, (_, j) => {
-      const phase = j * 1.91;
-      return Array.from({ length: 44 }, (_, i) => {
-        const t = i / 43;
-        return V(
-          -1.12 +
-            i * 0.052 +
-            0.025 * Math.sin(TAU * 1.3 * t + phase) * Math.sin(Math.PI * t),
-          -0.15 +
-            0.055 * Math.sin(TAU * (1.2 + 0.05 * Math.cos(j)) * t + phase) +
-            0.018 * Math.sin(TAU * 3 * t + phase * 0.7),
-          -0.62 +
-            j * 0.135 +
-            0.04 * Math.sin(TAU * (0.7 + 0.08 * Math.cos(j)) * t + phase) +
-            0.012 * Math.sin(TAU * 2.1 * t + phase * 0.6),
+  const strands = Array.from({ length: 10 }, (_, j) => {
+    const phase = j * 1.91;
+    return Array.from({ length: 44 }, (_, i) => {
+      const t = i / 43;
+      return V(
+        -1.12 +
+          i * 0.052 +
+          0.025 * Math.sin(TAU * 1.3 * t + phase) * Math.sin(Math.PI * t),
+        -0.15 +
+          0.055 * Math.sin(TAU * (1.2 + 0.05 * Math.cos(j)) * t + phase) +
+          0.018 * Math.sin(TAU * 3 * t + phase * 0.7),
+        -0.62 +
+          j * 0.135 +
+          0.04 * Math.sin(TAU * (0.7 + 0.08 * Math.cos(j)) * t + phase) +
+          0.012 * Math.sin(TAU * 2.1 * t + phase * 0.6),
+      );
+    });
+  });
+  strands.forEach((pts, j) => {
+    tube(g, pts, 0.022, "#b7a176", "yeastGlucan");
+    if (j === strands.length - 1) return;
+    for (let branch = 0; branch < 4; branch++) {
+      const k = 5 + branch * 10 + ((j * 3 + branch * 2) % 5);
+      const step = 1 + ((j + branch * 2) % 4);
+      // Exact samples from neighboring chains remain the two branch endpoints.
+      const end = strands[j + 1][Math.min(43, k + step)];
+      const middle = pts[k]
+        .clone()
+        .lerp(end, 0.5)
+        .add(
+          V(
+            0.018 * Math.sin(j + branch),
+            0.022 + 0.012 * Math.cos(j * 1.3 + branch),
+            0.008 * Math.sin(j * 0.7 + branch),
+          ),
         );
-      });
-    });
-    strands.forEach((pts, j) => {
-      tube(g, pts, 0.022, "#b7a176", "yeastGlucan");
-      if (j === strands.length - 1) return;
-      for (let branch = 0; branch < 4; branch++) {
-        const k = 5 + branch * 10 + ((j * 3 + branch * 2) % 5);
-        const step = 1 + ((j + branch * 2) % 4);
-        // Exact samples from neighboring chains remain the two branch endpoints.
-        const end = strands[j + 1][Math.min(43, k + step)];
-        const middle = pts[k]
-          .clone()
-          .lerp(end, 0.5)
-          .add(
-            V(
-              0.018 * Math.sin(j + branch),
-              0.022 + 0.012 * Math.cos(j * 1.3 + branch),
-              0.008 * Math.sin(j * 0.7 + branch),
-            ),
-          );
-        tube(g, [pts[k], middle, end], 0.016, "#c5b38a", "yeastGlucan");
-      }
-    });
-  }
-  if (only !== "yeastGlucan")
+      tube(g, [pts[k], middle, end], 0.016, "#c5b38a", "yeastGlucan");
+    }
+  });
+  if (includeMannan) {
+    const scaffold = strands.flat();
     for (let j = 0; j < 4; j++)
       for (let i = 0; i < 7; i++) {
         const phase = i * 2.17 + j * 1.39;
@@ -159,23 +151,22 @@ function wallPatch({ only = null } = {}) {
           phase * 0.23,
           0.08 * Math.cos(phase),
         );
-        if (strands.length) {
-          // Keep the outer glycoprotein attached to the underlying glucan scaffold.
-          const anchor = strands.flat().reduce((nearest, point) => {
-            const distance = (q) => (q.x - p[0]) ** 2 + (q.z - p[2]) ** 2;
-            return distance(point) < distance(nearest) ? point : nearest;
-          });
-          const attachment = V(p[0], p[1] - 0.075, p[2]);
-          tube(
-            g,
-            [anchor, anchor.clone().lerp(attachment, 0.5), attachment],
-            0.017,
-            "#b4b392",
-            "yeastMannan",
-          );
-        }
+        // Keep the outer glycoprotein attached to the underlying glucan scaffold.
+        const distance = (q) => (q.x - p[0]) ** 2 + (q.z - p[2]) ** 2;
+        const anchor = scaffold.reduce((nearest, point) =>
+          distance(point) < distance(nearest) ? point : nearest,
+        );
+        const attachment = V(p[0], p[1] - 0.075, p[2]);
+        tube(
+          g,
+          [anchor, anchor.clone().lerp(attachment, 0.5), attachment],
+          0.017,
+          "#b4b392",
+          "yeastMannan",
+        );
         glycan(g, p, "yeastMannan", 0.59 + 0.055 * Math.sin(phase + 0.4));
       }
+  }
   g.rotation.set(0.3, -0.25, -0.06);
   g.userData.partAnchors = {
     yeastGlucan: [0.4, -0.12, 0.55],
@@ -283,7 +274,7 @@ function septum() {
   return g;
 }
 function mito() {
-  return setHit(rawMitochondrion({ includeDNA: false }), "yeastMito");
+  return rawMitochondrion({ includeDNA: false });
 }
 function yeast() {
   const g = new T.Group();
@@ -307,12 +298,13 @@ function yeast() {
     [0.4, -0.34, -0.05],
     0.78,
   );
+  const mitochondrion = mito();
   for (const [x, y, z, a] of [
     [-0.86, -0.79, 0.24, 0.3],
     [0.68, 0.97, 0.19, -0.6],
     [0.04, -1.42, 0.12, 1.1],
   ])
-    place(g, mito(), "yeastMito", [x, y, z], 0.48, [0, 0, a]);
+    place(g, mitochondrion.clone(), "yeastMito", [x, y, z], 0.48, [0, 0, a]);
   const corticalER = yeastCorticalER({ inCell: true });
   g.add(corticalER);
   const b = place(
@@ -375,7 +367,7 @@ export function yeastDetail(id) {
     case "yeastWall":
       return wallPatch();
     case "yeastGlucan": {
-      const g = setHit(wallPatch({ only: id }), id);
+      const g = setHit(wallPatch(false), id);
       g.userData.landmarks = [
         {
           zh: "葡聚糖主链",
@@ -455,7 +447,7 @@ export function yeastDetail(id) {
     case "yeastVacuole":
       return vesicle(id, "#9ebfc2", { cargo: true });
     case "yeastMito":
-      return mito();
+      return setHit(mito(), id);
     case "yeastER":
       return yeastCorticalER();
     case "yeastBud":

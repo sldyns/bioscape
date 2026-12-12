@@ -1079,14 +1079,15 @@ function paramecium() {
       i,
     ]);
   }
+  const spindle = trichocyst();
   for (let i = 0; i < 20; i++) {
-    const a = (i / 20) * TAU,
-      p = bodyPoint(1.8, a).multiplyScalar(0.8);
-    const m = place(g, trichocyst(), "paraTrichocysts", p.toArray(), 0.14);
-    m.quaternion.setFromUnitVectors(
-      V(0, 1, 0),
-      V(p.x / 1.18 ** 2, p.y / 2.55 ** 2, p.z / 0.78 ** 2).normalize(),
-    );
+    // This z-polar chart has inward dv × du. Leave the full tip just inside
+    // the cytoplasmic face, including the membrane thickness and mesh tolerance.
+    const a = ((i + 0.5) / 20) * TAU,
+      inward = parametricNormal(bodyPoint, 1.5, a),
+      p = bodyPoint(1.5, a).addScaledVector(inward, 0.04 + 1.2 * 0.14 + 0.002);
+    const m = place(g, spindle.clone(), "paraTrichocysts", p.toArray(), 0.14);
+    m.quaternion.setFromUnitVectors(V(0, -1, 0), inward);
   }
   g.userData.partAnchors = {
     paraSurface: [-1, 1, 0],
@@ -1100,7 +1101,7 @@ function paramecium() {
       .toArray(),
     paraMacro: [-0.3, 0.13, 0.4],
     paraMicro: [0.3, 0.6, 0.4],
-    paraTrichocysts: [-0.9, -0.4, 0],
+    paraTrichocysts: [-0.98, -0.4, 0.06],
     paraMito: [0.6, -1.4, 0.1],
   };
   return g;
@@ -1314,13 +1315,12 @@ export function parameciumDetail(id) {
       return nuclearAssembly(id);
     case "paraMacroEnvelope":
     case "paraMicroEnvelope":
+    case "paraMacroChromatin":
+    case "paraMicroChromatin":
       return parameciumNuclearField(id);
     case "paraMacroPores":
     case "paraMicroPores":
       return nuclearPoreDetail(id);
-    case "paraMacroChromatin":
-    case "paraMicroChromatin":
-      return parameciumNuclearField(id);
     case "paraMacroNucleoli":
       return microbeNucleusPart(id, "nucleolus");
     case "paraTrichocysts":

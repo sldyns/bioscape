@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { dynamicTube as regulationTube } from "../src/processes/modules/regulation/geometry.js";
-import { dynamicTube as chromatinTube } from "../src/processes/modules/chromatin/geometry.js";
+import {
+  dynamicTube as regulationTube,
+  strandTube as regulationStrand,
+} from "../src/processes/modules/regulation/geometry.js";
+import {
+  dynamicTube as chromatinTube,
+  strandTube as chromatinStrand,
+} from "../src/processes/modules/chromatin/geometry.js";
 import {
   originalRegulationTube,
   originalChromatinTube,
@@ -115,3 +121,47 @@ for (const [name, current, original] of [
 console.log(
   `Dynamic tubes: ${compared} frozen-reference poses retain every attribute byte, index and bound`,
 );
+
+// A strand curving through the reference-axis switch must keep the same
+// side of each ring connected. Exercise a straight axial start and a rewind.
+for (const strand of [regulationStrand, chromatinStrand]) {
+  const count = 96,
+    radius = 0.04;
+  const material = new THREE.MeshStandardMaterial();
+  const tube =
+    strand === regulationStrand
+      ? strand(makeKit(), count, radius, material)
+      : strand(new THREE.Group(), material, count, radius);
+  const geometry = tube.mesh.geometry;
+  const p = geometry.attributes.position;
+  const sides = p.count / (count + 1);
+  let first;
+  for (const bend of [1, 0, -1, 1]) {
+    const curve = (t, v) => v.set(bend * t * t, 0, t);
+    tube.update(curve);
+    const last = new THREE.Vector3(),
+      radial = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    for (let i = 0; i <= count; i++) {
+      radial.fromBufferAttribute(p, i * sides).sub(curve(i / count, center));
+      assert(Math.abs(radial.length() - radius) < 1e-6);
+      if (i)
+        assert(
+          radial.dot(last) > 0.99 * radius * radius,
+          "strand twists between rings",
+        );
+      last.copy(radial);
+    }
+    if (bend === 1) {
+      if (first)
+        assert.deepEqual(
+          snapshot(geometry),
+          first,
+          "strand rewind must be deterministic",
+        );
+      first = snapshot(geometry);
+    }
+  }
+  geometry.dispose();
+  material.dispose();
+}

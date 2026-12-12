@@ -172,21 +172,18 @@ function materialDuplex(curve, packedEndParameter) {
       const s = start + (i / segments) * genomeLength,
         sample = Math.min(routeSamples, (s / totalLength) * routeSamples),
         lo = Math.min(routeSamples - 1, Math.floor(sample)),
-        t = sample - lo;
+        t = sample - lo,
+        weight = 1 - t;
       for (let axis = 0; axis < 3; axis++) {
-        point.setComponent(
-          axis,
-          route[lo * 3 + axis] * (1 - t) + route[(lo + 1) * 3 + axis] * t,
-        );
+        const k = lo * 3 + axis;
+        point.setComponent(axis, route[k] * weight + route[k + 3] * t);
         normal.setComponent(
           axis,
-          routeNormals[lo * 3 + axis] * (1 - t) +
-            routeNormals[(lo + 1) * 3 + axis] * t,
+          routeNormals[k] * weight + routeNormals[k + 3] * t,
         );
         tangent.setComponent(
           axis,
-          routeTangents[lo * 3 + axis] * (1 - t) +
-            routeTangents[(lo + 1) * 3 + axis] * t,
+          routeTangents[k] * weight + routeTangents[k + 3] * t,
         );
       }
       tangent.normalize();
@@ -242,9 +239,9 @@ function materialDuplex(curve, packedEndParameter) {
       a.fromArray(centers[0], i * stride * 3);
       b.fromArray(centers[1], i * stride * 3);
       o.position.copy(a).lerp(b, 0.5);
-      offset.copy(b).sub(a);
-      o.scale.set(0.008, offset.length(), 0.008);
-      o.quaternion.setFromUnitVectors(up, offset.normalize());
+      const width = offset.subVectors(b, a).length();
+      o.scale.set(0.008, width, 0.008);
+      o.quaternion.setFromUnitVectors(up, offset.divideScalar(width || 1));
       o.updateMatrix();
       bases.setMatrixAt(i, o.matrix);
     }
@@ -579,8 +576,8 @@ function create() {
     membraneSeal.visible = contraction < 0.9;
     if (contraction !== previousContraction) {
       for (let i = 0; i < bp.count; i++) {
-        const r = Math.hypot(bp.getX(i), bp.getZ(i));
-        bp.setY(i, -1.78 + 0.46 * contraction * Math.exp((-r * r) / 0.037));
+        const r2 = bp.getX(i) ** 2 + bp.getZ(i) ** 2;
+        bp.setY(i, -1.78 + 0.46 * contraction * Math.exp(-r2 / 0.037));
       }
       bp.needsUpdate = true;
       bulgeGeo.computeVertexNormals();

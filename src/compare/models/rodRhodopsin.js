@@ -286,10 +286,9 @@ export function buildRodRhodopsin() {
       ["section"],
     ),
     ...data.tm.map(([a, b], i) => {
-      // Use a real surface-facing Cα near one end; stagger anchors between
-      // the two bilayer faces to avoid seven labels at the pocket center.
-      const f = i % 2 ? 0.68 : 0.29,
-        near = a + Math.round((b - a) * f);
+      // Successive helices run in opposite directions. Selecting near each
+      // sequence start staggers the anchors between the two membrane faces.
+      const near = a + Math.round((b - a) * 0.15);
       const p = ca
         .slice(near - 3, near + 2)
         .reduce((best, q) => (q.z > best.z ? q : best));

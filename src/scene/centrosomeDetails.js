@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { TAU, V, mesh, tube, rod, wall } from "./structuralGeometry";
+import { TAU, V, tube, rod, wall } from "./structuralGeometry";
+import { subunitFactory } from "./cytoskeletonDetails";
 const colors = ["#c4a165", "#dbc390", "#bda876"];
 // B and C omit their near-side arcs and use the preceding tubule's wall.
 export function tripletAssembly({
@@ -12,7 +13,9 @@ export function tripletAssembly({
   const g = new THREE.Group(),
     step = r * 1.6,
     halfArc = Math.acos(0.8),
-    beadGeometry = beads ? new THREE.SphereGeometry(1, 24, 16) : null;
+    bead = beads
+      ? subunitFactory(g, new THREE.SphereGeometry(1, 24, 16), id)
+      : null;
   for (let k = 0; k < 3; k++) {
     const start = k ? -Math.PI + halfArc : 0,
       end = k ? Math.PI - halfArc : TAU,
@@ -28,7 +31,7 @@ export function tripletAssembly({
         z = -Math.sin(a) * (r + 0.002);
       if (beads)
         for (let j = 0; j < 18; j++) {
-          const m = mesh(g, beadGeometry, j % 2 ? colors[k] : "#e3d2ad", id);
+          const m = bead(j % 2 ? colors[k] : "#e3d2ad");
           m.position.set(x, y + ((j - 8.5) * L) / 18, z);
           m.scale.set(r * 0.2, L / 37, r * 0.2);
           m.userData.protofilament = p;
@@ -170,7 +173,7 @@ export function centrosomeDetail(id) {
       {
         zh: "母中心粒的附属结构示意",
         en: "Mother centriole appendages",
-        position: [-0.62, 0.84, 0.65],
+        position: [-0.4915, 0.85, 0.5788],
       },
     ];
     return g;

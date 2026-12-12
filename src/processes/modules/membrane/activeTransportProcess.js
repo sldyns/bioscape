@@ -121,7 +121,7 @@ export default {
         helixMat,
       );
       object.name = `alpha-subunit-helix-M${i + 1}`;
-      helices.push({ object, x: object.position.x, z: object.position.z, i });
+      helices.push({ object, x: object.position.x });
     }
     // Gates move sideways and never open at the same time.
     const externalGate = k.ball([0, 0.72, 0.22], [0.58, 0.13, 0.31], gateMat);
@@ -281,9 +281,8 @@ export default {
       externalGate.position.x = 0.79 * openOut;
       externalGate.scale.x = 0.58 - 0.42 * openOut;
       const e2 = ease(q, 0.29, 0.4) * (1 - ease(q, 0.76, 0.88));
-      helices.forEach(({ object, x, z, i }) => {
+      helices.forEach(({ object, x }, i) => {
         object.position.x = x + (i < 5 ? 0.1 : -0.1) * e2;
-        object.position.z = z;
         object.rotation.z = (i % 2 ? 1 : -1) * 0.11 * e2;
       });
       nDomain.position.x =
@@ -295,7 +294,7 @@ export default {
         const binding = ease(q, 0.02 + i * 0.015, 0.18);
         const release = ease(q, 0.41 + i * 0.014, 0.54);
         ion.position.set(
-          mix([-0.3, 0, 0.3][i], (i - 1) * 0.9, release),
+          mix((i - 1) * 0.3, (i - 1) * 0.9, release),
           mix(-2.7 - i * 0.06, (i - 1) * 0.22, binding) +
             release * (2.4 - (i - 1) * 0.22),
           0.52,
@@ -304,10 +303,11 @@ export default {
       potassium.forEach((ion, i) => {
         const binding = ease(q, 0.55 + i * 0.02, 0.68);
         const release = ease(q, 0.88 + i * 0.015, 0.985);
+        const side = i ? 1 : -1;
+        // Approach on either side of the already released central Na⁺.
         ion.position.set(
-          mix((i ? 1 : -1) * 0.2, (i ? 1 : -1) * 0.82, release),
-          mix(2.68, (i ? 1 : -1) * 0.18, binding) -
-            release * (2.72 + (i ? 1 : -1) * 0.18),
+          side * (0.4 - 0.2 * binding + 0.62 * release),
+          mix(2.68, side * 0.18, binding) - release * (2.72 + side * 0.18),
           0.5,
         );
       });

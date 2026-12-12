@@ -1,39 +1,16 @@
 import * as THREE from "three";
-import { splitSection, implicitMembrane } from "./implicitMembrane";
+import { implicitMembrane } from "./implicitMembrane";
+import { membraneTools } from "./lysosomeDetails";
 import contours from "./data/peroxisome-contours.json";
 const TAU = Math.PI * 2,
   V = (...p) => new THREE.Vector3(...p);
-function mesh(g, geo, color, id, cap = false) {
-  const m = new THREE.Mesh(
-    geo,
-    new THREE.MeshPhysicalMaterial({
-      color,
-      roughness: 0.52,
-      clearcoat: 0.14,
-      side: THREE.DoubleSide,
-    }),
-  );
-  m.userData = { hitId: id, cap };
-  g.add(m);
-  return m;
-}
+const { mesh, rod, shell } = membraneTools(0.52, 0.14, 10);
+const spheres = new WeakMap();
 function ball(g, p, s, color, id, cap = false) {
-  const m = mesh(g, new THREE.SphereGeometry(1, 24, 18), color, id, cap);
+  if (!spheres.has(g)) spheres.set(g, new THREE.SphereGeometry(1, 24, 18));
+  const m = mesh(g, spheres.get(g), color, id, cap);
   m.position.set(...p);
   m.scale.set(...s);
-  return m;
-}
-function rod(g, a, b, r, color, id, cap = false) {
-  const d = V(...b).sub(V(...a)),
-    m = mesh(
-      g,
-      new THREE.CylinderGeometry(r, r, d.length(), 10),
-      color,
-      id,
-      cap,
-    );
-  m.position.copy(V(...a)).addScaledVector(d, 0.5);
-  m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
   return m;
 }
 // Coarse envelopes derived from short C-alpha segments, not solvent surfaces.
@@ -48,10 +25,9 @@ function enzymeGlyph(kind) {
     unused.dispose();
     mesh(g, outer, colors[i], "oxidativeEnzymes");
   });
-  g.scale.setScalar(0.36);
   return g;
 }
-function transporter(g, position, id, cap = false, scale = 1) {
+function transporter(g, position, id, scale) {
   const unit = new THREE.Group();
   unit.position.copy(position);
   unit.scale.setScalar(scale);
@@ -60,67 +36,16 @@ function transporter(g, position, id, cap = false, scale = 1) {
     const a = (i / 6) * TAU;
     rod(
       unit,
-      [Math.cos(a) * 0.105, -0.095, Math.sin(a) * 0.105],
-      [Math.cos(a) * 0.105, 0.095, Math.sin(a) * 0.105],
+      V(Math.cos(a) * 0.105, -0.095, Math.sin(a) * 0.105),
+      V(Math.cos(a) * 0.105, 0.095, Math.sin(a) * 0.105),
       0.041,
       "#839e95",
       id,
-      cap,
     );
   }
   for (const side of [-1, 1])
-    ball(
-      unit,
-      [side * 0.07, 0.16, 0],
-      [0.085, 0.09, 0.095],
-      "#9fae9d",
-      id,
-      cap,
-    );
+    ball(unit, [side * 0.07, 0.16, 0], [0.085, 0.09, 0.095], "#9fae9d", id);
   return unit;
-}
-function membraneRim(g, deform) {
-  // Match both deformed leaflets at the section plane; keep the matrix cavity open.
-  const sectionZ = 0.3,
-    loops = [1, 0.94].map((radius) => {
-      const points = [];
-      for (let i = 0; i < 160; i++) {
-        const angle = (i / 160) * TAU;
-        let lo = 0,
-          hi = Math.PI / 2;
-        for (let k = 0; k < 28; k++) {
-          const latitude = (lo + hi) / 2,
-            p = deform(
-              V(
-                Math.cos(angle) * Math.cos(latitude),
-                Math.sin(angle) * Math.cos(latitude),
-                Math.sin(latitude),
-              ).multiplyScalar(radius),
-            );
-          if (p.z > sectionZ) hi = latitude;
-          else lo = latitude;
-        }
-        const latitude = (lo + hi) / 2,
-          p = deform(
-            V(
-              Math.cos(angle) * Math.cos(latitude),
-              Math.sin(angle) * Math.cos(latitude),
-              Math.sin(latitude),
-            ).multiplyScalar(radius),
-          );
-        points.push(new THREE.Vector2(p.x, p.y));
-      }
-      return points;
-    }),
-    shape = new THREE.Shape(loops[0]);
-  shape.holes.push(new THREE.Path(loops[1].reverse()));
-  const rim = mesh(
-    g,
-    new THREE.ShapeGeometry(shape),
-    "#bdc8a9",
-    "peroxisomalMembrane",
-  );
-  rim.position.z = sectionZ;
 }
 export function peroxisomeAssembly() {
   const g = new THREE.Group(),
@@ -133,22 +58,36 @@ export function peroxisomeAssembly() {
     p.z *= 0.94;
     return p;
   };
-  for (const [radius, color] of [
-    [1, "#94ab94"],
-    [0.94, "#ced8bc"],
-  ]) {
-    const geo = new THREE.SphereGeometry(radius, 112, 72),
-      pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const p = deform(V().fromBufferAttribute(pos, i));
-      pos.setXYZ(i, p.x, p.y, p.z);
+  function rimPoint(x, y, sectionZ, radius) {
+    const p = V();
+    const point = (latitude) => {
+      const c = Math.cos(latitude);
+      return deform(
+        p.set(x * c, y * c, Math.sin(latitude)).multiplyScalar(radius),
+      );
+    };
+    let lo = 0,
+      hi = Math.PI / 2;
+    for (let k = 0; k < 28; k++) {
+      const latitude = (lo + hi) / 2;
+      if (point(latitude).z > sectionZ) hi = latitude;
+      else lo = latitude;
     }
-    geo.computeVertexNormals();
-    splitSection(geo, (p) => p[2] - 0.3).forEach((piece, cap) =>
-      mesh(g, piece, color, id, !!cap),
-    );
+    point((lo + hi) / 2);
+    return new THREE.Vector2(p.x, p.y);
   }
-  membraneRim(g, deform);
+  shell(
+    g,
+    id,
+    deform,
+    [
+      [1, "#94ab94"],
+      [0.94, "#ced8bc"],
+    ],
+    0.3,
+    "#bdc8a9",
+    rimPoint,
+  );
   for (let i = 0; i < 780; i++) {
     const z = 1 - (2 * (i + 0.5)) / 780,
       a = i * 2.399963,
@@ -164,8 +103,8 @@ export function peroxisomeAssembly() {
     if (Math.abs(deform(n.clone()).z - 0.3) < 0.035)
       rod(
         g,
-        deform(n.clone().multiplyScalar(0.947)).toArray(),
-        deform(n.clone().multiplyScalar(0.99)).toArray(),
+        deform(n.clone().multiplyScalar(0.947)),
+        deform(n.clone().multiplyScalar(0.99)),
         0.005,
         "#a8b498",
         id,
@@ -178,7 +117,7 @@ export function peroxisomeAssembly() {
   ]) {
     // The transmembrane domain straddles the bilayer, not its outer face.
     const midplane = deform(n.clone().multiplyScalar((1 + 0.94) / 2));
-    const t = transporter(g, midplane, id, false, 0.4);
+    const t = transporter(g, midplane, id, 0.4);
     t.quaternion.setFromUnitVectors(V(0, 1, 0), n);
   }
   const templates = {
@@ -195,12 +134,12 @@ export function peroxisomeAssembly() {
   for (const [kind, x, y, z, s, a] of placements) {
     const unit = templates[kind].clone(true);
     unit.position.set(x, y, z);
-    unit.scale.multiplyScalar(s);
+    unit.scale.setScalar(0.36 * s);
     unit.rotation.set(0.12, a, a * 0.4);
     g.add(unit);
   }
   g.userData.partAnchors = {
-    peroxisomalMembrane: [-0.86, 0.22, 0.3],
+    peroxisomalMembrane: [-0.895, 0.22, 0.3],
     oxidativeEnzymes: [-0.37, 0.3, 0.16],
   };
   g.userData.landmarks = [
@@ -232,15 +171,15 @@ function membranePatch() {
         for (const dx of [-0.013, 0.013])
           rod(
             g,
-            [x + dx, y + side * 0.04, z],
-            [x + dx * 0.7, y + side * 0.003, z + 0.012],
+            V(x + dx, y + side * 0.04, z),
+            V(x + dx * 0.7, y + side * 0.003, z + 0.012),
             0.008,
             "#b5be9b",
             id,
           );
       }
     }
-  transporter(g, V(0.28, 0, 0), id, false, 1.1);
+  transporter(g, V(0.28, 0, 0), id, 1.1);
   g.userData.landmarks = [
     { zh: "细胞质侧", en: "Cytosolic face", position: [-0.65, 0.18, -0.32] },
     {

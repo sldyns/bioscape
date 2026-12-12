@@ -1,7 +1,15 @@
 import { THREE } from "../../kit.js";
 
-// Fixed topology tubes: updates only rewrite buffers; molecular silhouettes are schematic.
 export function dynamicTube(kit, count, radius, material, parent = kit.group) {
+  return makeTube(kit, count, radius, material, parent, false);
+}
+
+export function strandTube(kit, count, radius, material, parent = kit.group) {
+  return makeTube(kit, count, radius, material, parent, true);
+}
+
+// Fixed topology tubes: updates only rewrite buffers; molecular silhouettes are schematic.
+function makeTube(kit, count, radius, material, parent, transport) {
   const sides = 8,
     positions = new Float32Array((count + 1) * sides * 3);
   const cosines = new Float64Array(sides),
@@ -28,11 +36,12 @@ export function dynamicTube(kit, count, radius, material, parent = kit.group) {
   const tangent = new THREE.Vector3(),
     normal = new THREE.Vector3(),
     binormal = new THREE.Vector3();
-  const axis = new THREE.Vector3(0, 0, 1);
+  const axis = transport ? null : new THREE.Vector3(0, 0, 1);
   return {
     mesh,
     update(point) {
       for (let i = 0; i <= count; i++) point(i / count, samples[i]);
+      if (transport) normal.set(0, 0, 1);
       for (let i = 0; i <= count; i++) {
         tangent
           .subVectors(
@@ -40,13 +49,18 @@ export function dynamicTube(kit, count, radius, material, parent = kit.group) {
             samples[Math.max(0, i - 1)],
           )
           .normalize();
-        axis.set(
-          0,
-          Math.abs(tangent.z) > 0.9 ? 1 : 0,
-          Math.abs(tangent.z) > 0.9 ? 0 : 1,
-        );
-        normal.crossVectors(tangent, axis).normalize();
-        binormal.crossVectors(tangent, normal).normalize();
+        if (transport) {
+          // Choosing a new axis at each ring of tightly wound DNA can flip
+          // adjacent vertices through the backbone. Carry the normal instead.
+          if (!i && Math.abs(tangent.z) > 0.9999) normal.set(0, 1, 0);
+          binormal.crossVectors(tangent, normal).normalize();
+          normal.crossVectors(binormal, tangent);
+        } else {
+          const axial = Math.abs(tangent.z) > 0.9;
+          axis.set(0, axial ? 1 : 0, axial ? 0 : 1);
+          normal.crossVectors(tangent, axis).normalize();
+          binormal.crossVectors(tangent, normal).normalize();
+        }
         for (let j = 0; j < sides; j++) {
           const c = cosines[j],
             s = sines[j];
@@ -267,7 +281,7 @@ export function molecularDNA(
 ) {
   const rails = materials
     .slice(0, 2)
-    .map((mat) => dynamicTube(kit, segments, radius, mat, parent));
+    .map((mat) => strandTube(kit, segments, radius, mat, parent));
   const make = (geometry, mat, count, name) => {
     const mesh = new THREE.InstancedMesh(geometry, mat, count);
     mesh.name = name;
@@ -305,12 +319,12 @@ export function molecularDNA(
     end = new THREE.Vector3(),
     delta = new THREE.Vector3(),
     up = new THREE.Vector3(0, 1, 0);
-  const put = (mesh, index, from, to, width, depth) => {
+  const put = (mesh, index, from, to, width, depth, fraction = 1) => {
     matrix.position.copy(from).add(to).multiplyScalar(0.5);
     delta.subVectors(to, from);
     const len = delta.length();
     matrix.quaternion.setFromUnitVectors(up, delta.divideScalar(len || 1));
-    matrix.scale.set(width, Math.max(0.00001, len), depth);
+    matrix.scale.set(width, Math.max(0.00001, len * fraction), depth);
     matrix.updateMatrix();
     mesh.setMatrixAt(index, matrix.matrix);
   };
@@ -338,19 +352,8 @@ export function molecularDNA(
           end.copy(start).lerp(mid, 0.76 * binding + 0.22 * (1 - binding));
           put(bases[s], i, start, end, radius * 0.75, baseWidth);
         }
-        const visible = binding > 0.8;
-        end.copy(a).lerp(b, 0.46);
-        delta.copy(a).lerp(b, 0.54);
-        // Avoid passing the scratch direction as an endpoint to put().
-        matrix.position.copy(mid);
-        matrix.quaternion.setFromUnitVectors(up, newDirection(a, b));
-        matrix.scale.set(
-          visible ? radius * 0.35 : 0.00001,
-          Math.max(0.00001, a.distanceTo(b) * 0.08),
-          visible ? radius * 0.35 : 0.00001,
-        );
-        matrix.updateMatrix();
-        bonds.setMatrixAt(i, matrix.matrix);
+        const width = binding > 0.8 ? radius * 0.35 : 0.00001;
+        put(bonds, i, a, b, width, width, 0.08);
       }
       for (const mesh of [...sugars, ...bases, bonds]) {
         mesh.instanceMatrix.needsUpdate = true;
@@ -359,10 +362,6 @@ export function molecularDNA(
       }
     },
   };
-  function newDirection(from, to) {
-    delta.subVectors(to, from);
-    return delta.normalize();
-  }
 }
 
 export function histoneOctamer(kit, parent) {
@@ -520,7 +519,6 @@ export function molecularRNA(
   const temp = new THREE.Object3D(),
     a = new THREE.Vector3(),
     c = new THREE.Vector3(),
-    direction = new THREE.Vector3(),
     up = new THREE.Vector3(0, 1, 0);
   for (const mesh of [phosphates, bases]) {
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -530,23 +528,22 @@ export function molecularRNA(
     group,
     update(point, length = 1, baseDirection) {
       tube.update(point);
+      const growth = Math.min(1, length);
       for (let i = 0; i < count; i++) {
         const t = (i + 0.5) / count;
         point(t, a);
         temp.position.copy(a);
         temp.quaternion.identity();
-        temp.scale.setScalar(radius * 1.4 * Math.min(1, length));
+        temp.scale.setScalar(radius * 1.4 * growth);
         temp.updateMatrix();
         phosphates.setMatrixAt(i, temp.matrix);
-        c.set(0.03 * Math.cos(t * 18), 0.065, 0.045 * Math.sin(t * 18));
         if (baseDirection) baseDirection(t, c);
-        temp.position.copy(a).addScaledVector(c, 0.5);
-        temp.quaternion.setFromUnitVectors(up, direction.copy(c).normalize());
-        temp.scale.set(
-          radius * 0.45,
-          c.length() * Math.min(1, length),
-          radius * 0.45,
-        );
+        else c.set(0.03 * Math.cos(t * 18), 0.065, 0.045 * Math.sin(t * 18));
+        // Grow each base from its own phosphate, keeping the proximal end fixed.
+        const size = c.length();
+        temp.position.addScaledVector(c, 0.5 * growth);
+        temp.quaternion.setFromUnitVectors(up, c.divideScalar(size || 1));
+        temp.scale.set(radius * 0.45, size * growth, radius * 0.45);
         temp.updateMatrix();
         bases.setMatrixAt(i, temp.matrix);
       }

@@ -300,7 +300,7 @@ export default {
         color: "#7493a5",
         height: 0.43,
         receptor: true,
-        radius: 0.14,
+        radius: 0.15,
       }),
       ions: Array.from({ length: 3 }, () =>
         Object.assign(k.ball([x, -0.5, 0.25], 0.058, sodium), {
@@ -422,17 +422,18 @@ export default {
       transmitter.forEach((m, i) => {
         const angle = i * 2.39996,
           r = 0.13 + 0.13 * (i % 3),
-          sx = Math.cos(angle) * r,
-          sy = 1.12 + Math.sin(angle) * r;
+          cos = Math.cos(angle),
+          sin = Math.sin(angle),
+          sx = cos * r,
+          sy = 1.12 + sin * r;
         const release = allowed
           ? phase(p, 0.39 + i * 0.002, 0.5 + i * 0.002)
           : 0;
         const diffuse = allowed
           ? phase(p, 0.5 + i * 0.002, (i < 4 ? 0.55 : 0.61) + i * 0.002)
           : 0;
-        const targetX = i < 4 ? contactTargets[i].x : Math.sin(angle) * 1.7;
-        const targetY =
-          i < 4 ? contactTargets[i].y : -0.28 + Math.cos(angle) * 0.21;
+        const targetX = i < 4 ? contactTargets[i].x : sin * 1.7;
+        const targetY = i < 4 ? contactTargets[i].y : -0.28 + cos * 0.21;
         const clear = allowed
           ? phase(p, 0.78 + i * 0.003, 0.91 + i * 0.003)
           : 0;
@@ -457,7 +458,6 @@ export default {
         m.position.set(x, y, z);
         if (i < 4)
           ligandDistances[i] = m.position.distanceTo(contactTargets[i]);
-        m.visible = true;
       });
       receptors.forEach((r, ri) => {
         const occupied =
@@ -466,10 +466,12 @@ export default {
         const open = allowed && p >= 0.56 && p < 0.79 && occupied;
         receptorOpen ||= open;
         r.channel.setOpen(open);
+        // Advance a spaced column through the open M2 loops. Clamping
+        // individual trajectories piles the markers up at both mouths.
+        const front = -0.46 - 1.37 * phase(p, 0.56, 0.78);
         r.ions.forEach((m, i) => {
           m.visible = open;
-          const f = phase(p, 0.56 + i * 0.035, 0.69 + i * 0.035);
-          m.position.set(r.x, -0.43 - 1.07 * f, 0.25);
+          m.position.y = front + 0.15 * i;
         });
       });
       anchorObject(labels[0], preTerminal);

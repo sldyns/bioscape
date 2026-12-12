@@ -23,7 +23,6 @@ export function lysogenFissionEnvelope(k, parent) {
     ];
   const a = new THREE.Vector3(),
     b = new THREE.Vector3(),
-    mid = new THREE.Vector3(),
     delta = new THREE.Vector3(),
     up = new THREE.Vector3(0, 1, 0),
     pose = new THREE.Object3D();
@@ -147,20 +146,28 @@ export function lysogenFissionEnvelope(k, parent) {
         separation * (1.7 - 1.632 * scale))
     );
   }
-  function outline(t, side, scale, constriction, separation, target) {
+  function outline(
+    t,
+    side,
+    scale,
+    constriction,
+    separation,
+    target,
+    z = 0.015,
+  ) {
     const u = Math.sin(Math.PI * t),
       sign = t <= 0.5 ? 1 : -1;
     return target.set(
       x(u, side, scale, constriction, separation),
       sign * 1.48 * scale * profile(u, constriction),
-      0.025,
+      z,
     );
   }
   function segment(mesh, index, from, to, radius) {
-    delta.subVectors(to, from);
+    const length = delta.subVectors(to, from).length();
     pose.position.copy(from).add(to).multiplyScalar(0.5);
-    pose.scale.set(radius, Math.max(1e-8, delta.length()), radius);
-    pose.quaternion.setFromUnitVectors(up, delta.normalize());
+    pose.scale.set(radius, Math.max(1e-8, length), radius);
+    pose.quaternion.setFromUnitVectors(up, delta.divideScalar(length || 1));
     pose.updateMatrix();
     mesh.setMatrixAt(index, pose.matrix);
   }
@@ -200,19 +207,19 @@ export function lysogenFissionEnvelope(k, parent) {
       geo.computeBoundingSphere();
     }
     for (const { side, scale, radius, mesh } of edges) {
+      outline(0, side, scale, constriction, separation, a);
       for (let i = 0; i < edgeSteps; i++) {
-        outline(i / edgeSteps, side, scale, constriction, separation, a);
         outline((i + 1) / edgeSteps, side, scale, constriction, separation, b);
-        a.z = b.z = 0.015;
         segment(mesh, i, a, b, radius);
+        a.copy(b);
       }
       dirty(mesh);
     }
     for (const { side, scale, midpoint, heads, tails } of leaflets) {
       for (let i = 0; i < edgeSteps; i++) {
         const t = (i + 0.5) / edgeSteps;
-        outline(t, side, scale, constriction, separation, a);
-        outline(t, side, midpoint, constriction, separation, mid);
+        outline(t, side, scale, constriction, separation, a, 0.025);
+        outline(t, side, midpoint, constriction, separation, b);
         pose.position.copy(a);
         pose.scale.set(0.036, 0.028, 0.025);
         pose.quaternion.identity();
@@ -220,8 +227,8 @@ export function lysogenFissionEnvelope(k, parent) {
         heads.setMatrixAt(i, pose.matrix);
         for (let j = 0; j < 2; j++) {
           const dz = j ? 0.009 : -0.009;
-          a.z = mid.z = 0.025 + dz;
-          segment(tails, i * 2 + j, a, mid, 0.0045);
+          a.z = b.z = 0.025 + dz;
+          segment(tails, i * 2 + j, a, b, 0.0045);
         }
       }
       dirty(heads);
@@ -230,9 +237,8 @@ export function lysogenFissionEnvelope(k, parent) {
     for (const { side, mesh } of walls) {
       for (let i = 0; i < 96; i++) {
         const t = (i + 0.5) / 96;
-        outline(t, side, 0.962, constriction, separation, a);
-        outline(t, side, 0.97, constriction, separation, b);
-        a.z = b.z = 0.028;
+        outline(t, side, 0.962, constriction, separation, a, 0.028);
+        outline(t, side, 0.97, constriction, separation, b, 0.028);
         segment(mesh, i, a, b, 0.007);
       }
       dirty(mesh);

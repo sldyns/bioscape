@@ -173,15 +173,15 @@ export default {
     const targetPoints = Array.from({ length: 28 }, () => new THREE.Vector3());
     const joinDelta = new THREE.Vector3(),
       joinUp = new THREE.Vector3(0, 1, 0),
-      tip = new THREE.Vector3(),
       endPoint = new THREE.Vector3(),
       bondStart = new THREE.Vector3(),
       bondEnd = new THREE.Vector3();
     const join = (mesh, a, b, radius) => {
-      const d = joinDelta.subVectors(b, a);
+      const d = joinDelta.subVectors(b, a),
+        length = d.length();
       mesh.position.copy(a).add(b).multiplyScalar(0.5);
-      mesh.scale.set(radius, Math.max(d.length(), 1e-6), radius);
-      mesh.quaternion.setFromUnitVectors(joinUp, d.normalize());
+      mesh.scale.set(radius, Math.max(length, 1e-6), radius);
+      mesh.quaternion.setFromUnitVectors(joinUp, d.divideScalar(length || 1));
     };
     for (let i = 0; i < 22; i++) {
       const x = guideX(i);
@@ -254,11 +254,11 @@ export default {
     group.add(ccr);
     k.ball([0, 0, 0], [0.48, 0.36, 0.3], factor, ccr);
     k.ball([0.35, -0.18, 0.04], [0.31, 0.22, 0.26], decay, ccr);
-    const cut = k.mesh(
-      new THREE.OctahedronGeometry(0.17),
-      decay,
-      [0, 0.04, 0.55],
-    );
+    const cut = k.mesh(new THREE.OctahedronGeometry(0.17), decay, [
+      (guideX(11) + guideX(12)) / 2,
+      0.04,
+      0.55,
+    ]);
     cut.name = "AGO2 cleavage marker";
     const labels = [
       k.label(
@@ -357,6 +357,7 @@ export default {
         .children[0];
     const revealTnrc6 = detail.fade(tnrc6),
       revealCcr = detail.fade(ccr);
+    let lastMode, lastCleavage, lastTurnover;
     const update = (value, parameters = {}) => {
       const p = clamp(value),
         mode = ["slice", "mismatch"].includes(parameters.pairing)
@@ -368,42 +369,65 @@ export default {
         recruit = ease(p, 0.38, 0.53),
         shorten = ease(p, 0.58, 0.85),
         turnover = ease(p, 0.83, 1),
-        cleavage = ease(p, 0.56, 0.68);
+        cleavage = slicing ? ease(p, 0.56, 0.68) : 0,
+        spread = cleavage * 0.58,
+        drop = cleavage * 0.28,
+        decayDistance = turnover * 20;
       risc.position.set(
         match ? 0 : -dock * 0.3,
         (1 - dock) * 1.6 + (match ? 0 : ease(p, 0.36, 0.8) * 1.15),
         0,
       );
-      for (let i = 0; i < 28; i++) {
-        const side = i <= cutIndex ? -1 : 1;
-        const bulge =
-          mode === "seed" && i >= 13 && i <= 16
-            ? -0.24 * Math.sin(((i - 12) * Math.PI) / 5)
-            : 0;
-        targetPoints[i].set(
-          targetX(i) + (slicing ? side * cleavage * 0.58 : 0),
-          bulge - (slicing ? cleavage * 0.28 : 0),
-          0.28,
-        );
-        tip.copy(targetPoints[i]);
-        tip.y += 0.14;
-        join(bases[i], targetPoints[i], tip, 0.034);
-        bases[i].visible = !(
-          match &&
-          turnover > (slicing ? (Math.abs(i - 14.5) / 16) * 0.8 : (28 - i) / 29)
-        );
+      // The target strand and its instances can hold while RISC moves independently.
+      if (
+        mode !== lastMode ||
+        cleavage !== lastCleavage ||
+        turnover !== lastTurnover
+      ) {
+        for (let i = 0; i < 28; i++) {
+          const side = i <= cutIndex ? -1 : 1;
+          const bulge =
+            mode === "seed" && i >= 13 && i <= 16
+              ? -0.24 * Math.sin(((i - 12) * Math.PI) / 5)
+              : 0;
+          targetPoints[i].set(targetX(i) + side * spread, bulge - drop, 0.28);
+          // The base cylinders remain vertical as the target moves.
+          bases[i].position.copy(targetPoints[i]);
+          bases[i].position.y += 0.07;
+          bases[i].visible = !(
+            match &&
+            (slicing
+              ? decayDistance > Math.abs(i - cutIndex - 0.5)
+              : turnover > (28 - i) / 29)
+          );
+        }
+        mrna.forEach((m, i) => {
+          const end =
+            i < 27
+              ? targetPoints[i + 1]
+              : endPoint.copy(targetPoints[i]).setX(targetPoints[i].x + 0.05);
+          join(m, targetPoints[i], end, 0.055);
+          m.visible =
+            bases[i].visible &&
+            (i === 27 || bases[i + 1].visible) &&
+            !(cleavage > 0 && i === cutIndex);
+        });
+        for (let i = 0; i < 28; i++) {
+          const base = bases[i],
+            show = base.visible ? 1 : 0;
+          point.copy(targetPoints[i]);
+          detail.bead(mp, i, point, 0.06 * show);
+          point.x += 0.015;
+          detail.bead(ms, i, point, [0.057 * show, 0.05 * show, 0.048 * show]);
+          point.copy(base.position);
+          point.z += 0.02;
+          detail.bead(mb, i, point, [0.08 * show, 0.095 * show, 0.058 * show]);
+        }
+        detail.finish(mp, ms, mb);
+        lastMode = mode;
+        lastCleavage = cleavage;
+        lastTurnover = turnover;
       }
-      mrna.forEach((m, i) => {
-        const end =
-          i < 27
-            ? targetPoints[i + 1]
-            : endPoint.copy(targetPoints[i]).setX(targetPoints[i].x + 0.05);
-        join(m, targetPoints[i], end, 0.055);
-        m.visible =
-          bases[i].visible &&
-          (i === 27 || bases[i + 1].visible) &&
-          !(slicing && cleavage > 0 && i === cutIndex);
-      });
       bonds.forEach((m, i) => {
         const start = bondStart.set(guideX(i), 0.31, 0.28).add(risc.position);
         const end = bondEnd.copy(targetPoints[i + 3]);
@@ -412,27 +436,23 @@ export default {
         m.visible =
           match &&
           dock === 1 &&
-          (!slicing || cleavage === 0) &&
+          cleavage === 0 &&
           bases[i + 3].visible &&
           ((slicing && i >= 6 && i <= 20) ||
             (!slicing && ((i >= 14 && i <= 20) || (i >= 6 && i <= 9))));
       });
-      cut.position.x = (guideX(11) + guideX(12)) / 2;
+      // Clear sliced tails at the fragment's decay rate, before the 3′ end is lost.
+      const removed = slicing ? decayDistance : match ? shorten * 11 : 0;
+      const tailLength = bases[27].visible
+        ? tail.length - Math.floor(removed)
+        : 0;
       tail.forEach((m, i) => {
-        // A shortened tail cannot remain after its attached target 3′ end decays.
-        m.visible = slicing
-          ? turnover < (12 - i) / 13
-          : !match || (bases[27].visible && i < 12 - Math.floor(shorten * 11));
-        m.position.y =
-          (slicing ? -cleavage * 0.28 : 0) + 0.04 + Math.sin(i * 0.65) * 0.08;
-        m.position.x = 3.05 + i * 0.13 + (slicing ? cleavage * 0.58 : 0);
+        m.visible = i < tailLength;
+        m.position.y = 0.04 - drop + Math.sin(i * 0.65) * 0.08;
+        m.position.x = 3.05 + i * 0.13 + spread;
       });
       cap.visible = !match || turnover < 0.12;
-      cap.position.set(
-        -4.15 - (slicing ? cleavage * 0.58 : 0),
-        slicing ? -cleavage * 0.28 : 0,
-        0.28,
-      );
+      cap.position.set(-4.15 - spread, -drop, 0.28);
       const effectorAppearance = match && !slicing ? ease(p, 0.38, 0.43) : 0;
       revealTnrc6(effectorAppearance);
       tnrc6.position.set((1 - recruit) * 0.75, (1 - recruit) * 0.65, 0);
@@ -445,10 +465,8 @@ export default {
       anchor[0](agoAnchor);
       labels[1].active = cap.visible;
       anchor[1](cap);
-      let tailAnchor = null;
-      for (const residue of tail) if (residue.visible) tailAnchor = residue;
-      labels[2].active = tailAnchor !== null;
-      anchor[2](tailAnchor || tail[0]);
+      labels[2].active = tailLength > 0;
+      anchor[2](tail[tailLength - 1] || tail[0]);
       // Keep this target-site label within the depicted UTR recognition region.
       let targetAnchor = mrna[14].visible ? mrna[14] : null;
       for (let i = 3; !targetAnchor && i < 25; i++)
@@ -459,19 +477,6 @@ export default {
       anchor[5](ccrAnchor);
       anchor[6](cut);
       anchor[7](guides[40]);
-      for (let i = 0; i < 28; i++) {
-        const backbone = mrna[i],
-          base = bases[i],
-          show = base.visible ? 1 : 0;
-        point.copy(targetPoints[i]);
-        detail.bead(mp, i, point, 0.06 * show);
-        point.x += 0.015;
-        detail.bead(ms, i, point, [0.057 * show, 0.05 * show, 0.048 * show]);
-        point.copy(base.position);
-        point.z += 0.02;
-        detail.bead(mb, i, point, [0.08 * show, 0.095 * show, 0.058 * show]);
-      }
-      detail.finish(mp, ms, mb);
       group.userData = {
         structuralDetail:
           "N PAZ MID PIWI domains, anchor pockets, sugar phosphate bases, schematic folds",
@@ -485,7 +490,7 @@ export default {
           : slicing
             ? "AGO2 slicing"
             : "TNRC6 repression and deadenylation",
-        polyATailRemaining: tail.filter((m) => m.visible).length,
+        polyATailRemaining: tailLength,
         cleaved: slicing && p > 0.68,
         complete: p === 1,
       };

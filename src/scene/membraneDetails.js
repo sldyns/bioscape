@@ -220,7 +220,8 @@ export function membraneDetail(id) {
   if (id === "membrane") {
     channel(g, [-0.57, 0, -0.05]);
     receptor(g, [0.67, 0, 0.08]);
-    glycan(g, [0.66, 0.66, 0.08], 0.9);
+    // Attach to the left extracellular receptor domain, clear of its central gap.
+    glycan(g, [0.525, 0.71, 0.08], 0.9);
     glycan(g, [-1.35, 0.39, 0.15], 0.75);
   }
   if (id === "membraneProteins") channel(g);
@@ -256,12 +257,12 @@ export function membraneDetail(id) {
                 {
                   zh: "亲水头部",
                   en: "Hydrophilic heads",
-                  position: [1.5, 0.34, 0.84],
+                  position: [1.562, 0.34, 0.852],
                 },
                 {
                   zh: "疏水尾部",
                   en: "Hydrophobic tails",
-                  position: [-1.5, 0, 0.84],
+                  position: [-1.507, 0.1, 0.87],
                 },
               ]
             : []),
@@ -271,7 +272,7 @@ export function membraneDetail(id) {
             {
               zh: "跨膜区",
               en: "Transmembrane region",
-              position: [0.24, 0, 0],
+              position: [0.135, 0, 0],
             },
             {
               zh: "中央通路（示意）",

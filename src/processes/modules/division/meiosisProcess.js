@@ -54,18 +54,13 @@ function create() {
           base: mat,
           exchanged: homolog === -1 ? k.purple : k.green,
           fibre: k.bundle(),
-          cohesion: k.line(k.gold),
+          cohesion: sister === -1 && k.line(k.gold),
         };
       }),
     ),
   );
   const pairChromatids = [0, 1].map((pair) =>
     chromosomes.filter((c) => c.pair === pair),
-  );
-  const chiasmaChromatids = [0, 1].map((pair) =>
-    chromosomes.find(
-      (c) => c.pair === pair && c.homolog === -1 && c.sister === 1,
-    ),
   );
   const chiasmata = [0, 1].map((pair) => ({
     pair,
@@ -74,9 +69,9 @@ function create() {
     }),
   }));
   const synapses = [0, 1].flatMap((pair) =>
-    Array.from({ length: 15 }, (_, i) => (i - 7) / 7).map((rung) => ({
+    Array.from({ length: 15 }, (_, i) => ({
       pair,
-      rung,
+      y: (i / 14) * (pair ? 0.49 : 0.65),
       mesh: k.line(k.gold),
     })),
   );
@@ -133,7 +128,7 @@ function create() {
     const rotate = ease(p, 0.55, 0.64),
       separateII = ease(p, 0.7, 0.86),
       pinchII = ease(p, 0.8, 0.93);
-    const final = ease(p, 0.88, 0.96);
+    const final = ease(p, 0.88, 0.94);
     // Follow the expanding daughter cortex, then settle outside the full-size
     // nucleus before its envelope reassembles. Bundle starts use the same pole.
     const poleSettlement = ease(p, 0.87, 0.93),
@@ -186,7 +181,7 @@ function create() {
         0.009 * (aI ? 1 - ease(p, 0.51, 0.55) : 1 - ease(p, 0.86, 0.91));
     chromosomes.forEach((c) => {
       const { homolog, sister } = c;
-      const pairY = c.pair === 0 ? 0.64 : -0.78;
+      const pairY = c.pair === 0 ? 0.46 : -0.78;
       const homologX = homolog * (1.02 - pair * 0.57 + separateI * 1.6);
       // Homologs move left/right in I. Each stays on its side while sisters move up/down in II.
       const x =
@@ -214,61 +209,45 @@ function create() {
       );
       c.setDistalMaterial(recombinant && cross >= 0.5 ? c.exchanged : c.base);
       c.fibre.visible = aI || aII;
-      if (aI) {
-        // Both sister kinetochores of each homolog face the same pole in meiosis I.
-        c.orientKinetochore(homolog);
-        const target = c.attachmentPoint();
-        k.setBundle(
-          c.fibre,
-          homolog * 2.7,
-          0,
-          0,
-          target.x,
-          target.y,
-          target.z,
-          bundleRadius,
-        );
-      } else {
-        c.orientKinetochore(sister);
-        const target = c.attachmentPoint();
-        // Rotation maps local x to y, preserving sister biorientation.
-        k.setBundle(
-          c.fibre,
-          homolog * 2.05,
-          sister * poleIIY,
-          0,
-          target.x,
-          target.y,
-          target.z,
-          bundleRadius,
-        );
-      }
-      c.cohesion.visible = sister === -1 && p < 0.705;
-      if (rotate < 1)
-        k.setSegment(
-          c.cohesion,
-          x,
-          y,
-          z + 0.06,
-          x + 0.26 * sisterX * (1 - rotate),
-          y + 0.26 * secondY,
-          z + 0.06 + homolog * 0.26 * sisterZ * secondZ,
-          0.038,
-        );
-      else k.setSegment(c.cohesion, x, y, 0.3, x, y + 0.26, 0.3, 0.038);
+      // In I both sisters face their homolog's pole. In II the rotated
+      // local x axis points up/down and sisters face opposite poles.
+      c.orientKinetochore(aI ? homolog : sister);
+      const target = c.attachmentPoint();
+      k.setBundle(
+        c.fibre,
+        homolog * (aI ? 2.7 : 2.05),
+        aI ? 0 : sister * poleIIY,
+        0,
+        target.x,
+        target.y,
+        target.z,
+        bundleRadius,
+      );
+      if (!c.cohesion) return;
+      c.cohesion.visible = separateII === 0;
+      k.setSegment(
+        c.cohesion,
+        x,
+        y,
+        z + 0.06,
+        x + 0.26 * sisterX * (1 - rotate),
+        y + 0.26 * secondY,
+        z + 0.06 + homolog * 0.26 * sisterZ * secondZ,
+        0.038,
+      );
     });
     k.beginAxisPointFrame();
     chromosomes.forEach((c) => c.beginAxisPoints());
     chiasmata.forEach(({ pair: idx, marker }) => {
-      const c = chiasmaChromatids[idx];
+      // The second chromatid is the recombinant sister of the left homolog.
+      const c = pairChromatids[idx][1];
       const junction = c.axisPointPrepared(c.exchangeY);
       marker.visible = cross >= 0.5 && p < 0.35;
       marker.position.copy(junction);
     });
-    synapses.forEach(({ pair: idx, rung, mesh }) => {
+    synapses.forEach(({ pair: idx, y, mesh }) => {
       mesh.visible = p >= 0.12 && p < 0.24;
       const pairGroup = pairChromatids[idx];
-      const y = (rung + 1) * 0.5 * (idx ? 0.49 : 0.65);
       const left = pairGroup[0]
         .axisPointPrepared(y)
         .add(pairGroup[1].axisPointPrepared(y))

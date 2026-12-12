@@ -127,3 +127,18 @@ test("RNA tail and labels restore exactly after reverse and cross-condition seek
     }
   }
 });
+
+test("sliced RNA loses its poly(A) tail and label by the time its 3-prime end decays", () => {
+  const { scene, tail, backbone, bases } = setup();
+  for (let step = 0; step <= 1000; step++) {
+    const p = step / 1000;
+    scene.update(p, { pairing: "slice" });
+    const tailVisible = tail.some((residue) => residue.visible);
+    assert.equal(scene.labels[2].active, tailVisible, `tail label at p=${p}`);
+    if (tailVisible)
+      assert.ok(
+        bases.at(-1).visible && backbone.at(-1).visible,
+        `orphan poly(A) tail after slicing at p=${p}`,
+      );
+  }
+});

@@ -10,8 +10,7 @@ function create() {
     phosphateMat = material("#d5a760");
   const enzymeMat = material("#8a9fb8");
   const pocketMat = material("#70879f");
-  const nucleotideMat = material("#aa93b8"),
-    nadMat = material("#ca8f7b");
+  const nadMat = material("#ca8f7b");
   // Open-chain carbon accounting, intentionally not an atomic structural formula.
   const carbons = Array.from({ length: 6 }, () =>
     ball([0, 0, 0], 0.135, carbonMat),
@@ -36,7 +35,7 @@ function create() {
     const g = new THREE.Group();
     group.add(g);
     g.name = "NAD-dinucleotide-schematic";
-    details.nucleotide(g, [-0.18, 0, 0], 0.43);
+    details.nucleotide(g, [-0.344, -0.055, 0], 0.43).rotation.y = Math.PI;
     const points = Array.from({ length: 6 }, (_, i) => [
       0.2 + 0.115 * Math.cos((i * Math.PI) / 3),
       0.115 * Math.sin((i * Math.PI) / 3),
@@ -121,20 +120,23 @@ function create() {
         );
     }
     enzymeLobes.push({ left, right });
-    // Nucleotide binding pockets adjacent to the substrate cleft.
-    for (const [row, y] of [-0.2, -1.6].entries()) {
-      const core = details.nucleotide(group, [side * 3.35, y, 0], 0.68);
-      core.rotation.z = side * 0.35;
-      nucleotideTargets[row][side < 0 ? 0 : 1] = core.children[1];
-      core.children[1].name = `adenylate-label-${row}-${side < 0 ? 0 : 1}`;
-      for (let j = 0; j < 2; j++)
-        details.phosphate(group, [side * (3.05 - j * 0.21), y, 0], 0.44);
+    // Both banks point the ribose linker inward toward the mobile phosphate.
+    function adp(x, y) {
+      const core = details.nucleotide(group, [side * x, y, 0], 0.68);
+      core.rotation.set(0, side < 0 ? Math.PI : 0, -0.4);
+      const alpha = [side * (x - 0.384), y, 0];
+      const beta = [side * (x - 0.57), y, 0.07];
+      segment(alpha, beta, 0.018, bondMat);
+      details.phosphate(group, alpha, 0.58);
+      details.phosphate(group, beta, 0.58);
+      return core.children[1];
     }
-    investedTargets.push(
-      details.nucleotide(group, [side * 3.5, 2, 0], 0.68).children[1],
-    );
-    for (let j = 0; j < 2; j++)
-      details.phosphate(group, [side * (3.2 - j * 0.21), 2, 0], 0.44);
+    for (const [row, y] of [-0.2, -1.6].entries()) {
+      const target = adp(3.35, y);
+      target.name = `adenylate-label-${row}-${side < 0 ? 0 : 1}`;
+      nucleotideTargets[row].push(target);
+    }
+    investedTargets.push(adp(3.5, 2));
   }
   // Soft spatial markers distinguish cytosolic reaction stations without inventing a conduit.
   const slabMat = material("#c8d2c8", {
@@ -246,7 +248,7 @@ function create() {
       investmentP[i].position.set(
         side * 2.73 + (sx - side * 2.73) * invest,
         2 + (sy - 2) * invest,
-        0.1,
+        0.12,
       );
       investmentP[i].visible = p < 0.24;
       substrateP[i].position.set(

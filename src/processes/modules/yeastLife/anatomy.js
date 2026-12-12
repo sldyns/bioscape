@@ -148,17 +148,32 @@ export function layeredCutaway(
   return { update };
 }
 
+// Keep the pole and equator vertices used by the leaders. Snap only
+// the new boundary of the open sphere onto the plane of the circular lip.
 export function cutSphere() {
   const g = new THREE.SphereGeometry(1, 40, 28);
-  const a = g.attributes.position,
-    indices = [];
-  for (let i = 0; i < g.index.count; i += 3) {
-    const ids = [g.index.array[i], g.index.array[i + 1], g.index.array[i + 2]];
-    if (ids.reduce((v, id) => v + a.getZ(id), 0) / 3 < 0.32)
-      indices.push(...ids);
+  const p = g.attributes.position,
+    faces = g.index.array,
+    kept = [],
+    rim = new Set();
+  for (let i = 0; i < faces.length; i += 3) {
+    const a = faces[i],
+      b = faces[i + 1],
+      c = faces[i + 2];
+    if (Math.max(p.getZ(a), p.getZ(b), p.getZ(c)) <= 0.32) kept.push(a, b, c);
+    else {
+      for (const v of [a, b, c]) if (p.getZ(v) <= 0.32) rim.add(v);
+    }
   }
-  g.setIndex(indices);
-  g.computeVertexNormals();
+  const radius = Math.sqrt(1 - 0.32 ** 2);
+  for (const i of rim) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      scale = radius / Math.hypot(x, y);
+    p.setXYZ(i, x * scale, y * scale, 0.32);
+    g.attributes.normal.setXYZ(i, x * scale, y * scale, 0.32);
+  }
+  g.setIndex(kept);
   return g;
 }
 export function nuclearAnatomy(k, shell, includeChromatin = true) {

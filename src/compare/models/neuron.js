@@ -96,19 +96,19 @@ function tube(
 ) {
   const pos = [],
     uv = [],
-    idx = [];
+    idx = [],
+    p = new T.Vector3();
   for (let i = 0; i <= steps; i++) {
     const u = i / steps,
       t = start + (end - start) * u,
       f = frame(c, t),
       r = profile ? profile(u) : T.MathUtils.lerp(r0, r1, u);
     for (let j = 0; j <= radial; j++) {
-      const a = angle + (arc * j) / radial,
-        p = f.p
-          .clone()
-          .addScaledVector(f.z, r * Math.cos(a))
-          .addScaledVector(f.y, r * Math.sin(a));
-      pos.push(...p.toArray());
+      const a = angle + (arc * j) / radial;
+      p.copy(f.p)
+        .addScaledVector(f.z, r * Math.cos(a))
+        .addScaledVector(f.y, r * Math.sin(a));
+      pos.push(p.x, p.y, p.z);
       uv.push(u, j / radial);
       if (i < steps && j < radial) {
         const k = i * (radial + 1) + j;
@@ -212,17 +212,20 @@ function nuclearBody(b, p, r, id) {
       q = Math.sqrt(1 - y * y);
     return new T.Vector3(Math.cos(a) * q, y, Math.sin(a) * q);
   });
+  const mid = new T.Vector3(),
+    vertex = new T.Vector3(),
+    cutoff = Math.cos(0.073);
   for (const front of [false, true]) {
     const geo = new T.SphereGeometry(1, 80, 56, front ? 0 : Math.PI, Math.PI),
       pos = geo.attributes.position,
       index = geo.index.array,
       keep = [];
     for (let i = 0; i < index.length; i += 3) {
-      const mid = new T.Vector3();
-      for (let j = 0; j < 3; j++)
-        mid.add(new T.Vector3().fromBufferAttribute(pos, index[i + j]));
+      mid.fromBufferAttribute(pos, index[i]);
+      for (let j = 1; j < 3; j++)
+        mid.add(vertex.fromBufferAttribute(pos, index[i + j]));
       mid.normalize();
-      if (!pores.some((d) => mid.dot(d) > Math.cos(0.073)))
+      if (!pores.some((d) => mid.dot(d) > cutoff))
         keep.push(index[i], index[i + 1], index[i + 2]);
     }
     geo.setIndex(keep);
@@ -317,18 +320,17 @@ function soma(b, local = false) {
   // Nissl cisternae arranged around nucleus, deliberately absent from hillock.
   for (let k = 0; k < 7; k++) {
     const a = 0.8 + k * 0.68,
-      center = [
-        p[0] + 0.48 * s * Math.cos(a),
-        p[1] + 0.44 * s * Math.sin(a),
-        p[2] - 0.05 * s,
-      ];
+      x = Math.cos(a),
+      y = Math.sin(a);
     for (let j = 0; j < 3; j++) {
+      // Offset along the local radius, transverse to each cisterna.
+      const r = 0.44 + j * 0.042;
       const pts = Array.from({ length: 8 }, (_, i) => {
-        const q = (i / 7 - 0.5) * 0.24 * s;
+        const q = (i / 7 - 0.5) * 0.24;
         return [
-          center[0] + q * Math.cos(a + 0.8),
-          center[1] + q * Math.sin(a + 0.8) + j * 0.036 * s,
-          center[2] + 0.09 * s * Math.sin((i / 7) * Math.PI),
+          p[0] + s * ((r + 0.02) * x - q * y),
+          p[1] + s * (r * y + q * x),
+          p[2] + s * (0.09 * Math.sin((i / 7) * Math.PI) - 0.05),
         ];
       });
       b.add(
@@ -341,7 +343,7 @@ function soma(b, local = false) {
         const q = pts[i];
         b.add(
           ellipse(
-            [q[0], q[1] + 0.012 * s, q[2] + 0.022 * s],
+            [q[0], q[1], q[2] + 0.025 * s],
             [0.017 * s, 0.012 * s, 0.013 * s],
           ),
           "#d4b89d",
@@ -357,7 +359,7 @@ function soma(b, local = false) {
       [
         p[0] + 0.53 * s * Math.cos(a),
         p[1] + 0.46 * s * Math.sin(a),
-        p[2] + 0.035 * s,
+        p[2] + 0.135 * s,
       ],
       [0.1 * s, 0.038 * s, 0.035 * s],
       id,
@@ -464,33 +466,28 @@ function sheath(b, c, start, end, r, id, detail = false) {
   for (let n = 0; n < layers; n++) {
     const rr = inner + ((r - inner) * n) / layers,
       inset = (layers - n - 1) * (end - start) * 0.009,
-      a = start + inset,
-      e = end - inset;
-    b.add(
-      tube(c, rr, rr, {
-        start: a,
-        end: e,
-        angle: Math.PI / 2,
-        arc: Math.PI,
-        steps: 48,
+      layer = {
+        start: start + inset,
+        end: end - inset,
         profile: (u) =>
           inner + (rr - inner) * (0.14 + 0.86 * Math.sin(Math.PI * u) ** 0.25),
-      }),
-      n % 2 ? C.lamella : C.dark,
-      id,
-      { cutOnly: true },
-    );
-    for (const t of [a, e]) {
+      },
+      lip = layer.profile(0),
+      color = n % 2 ? C.lamella : C.dark;
+    b.add(tube(c, rr, rr, { ...layer, arc: Math.PI }), color, id, {
+      cutOnly: true,
+    });
+    for (const t of [layer.start, layer.end]) {
       b.add(
         ring(
           c,
           t,
-          inner + (rr - inner) * 0.14,
-          inner + (rr - inner) * 0.14 + ((r - inner) / layers) * 0.08,
+          lip,
+          lip + ((r - inner) / layers) * 0.08,
           Math.PI / 2,
           Math.PI,
         ),
-        n % 2 ? C.lamella : C.dark,
+        color,
         id,
         { cutOnly: true },
       );
@@ -499,15 +496,10 @@ function sheath(b, c, start, end, r, id, detail = false) {
     for (const angle of [Math.PI / 2, Math.PI * 1.5])
       b.add(
         tube(c, rr, rr, {
-          start: a,
-          end: e,
+          ...layer,
           angle: angle - 0.013,
           arc: 0.026,
-          steps: 48,
           radial: 2,
-          profile: (u) =>
-            inner +
-            (rr - inner) * (0.14 + 0.86 * Math.sin(Math.PI * u) ** 0.25),
         }),
         C.lamella,
         id,

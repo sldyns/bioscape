@@ -47,20 +47,33 @@ export async function loadDetailModel(id) {
           : (await import("./phageDetails")).phageDetail;
     return detailModel(id, make(id));
   }
-  if (["plant60S", "plant40S", "bacterial50S", "bacterial30S"].includes(id)) {
-    const { ribosomeReference } = await import("./ribosomeReference");
-    const subunit =
-      id.endsWith("60S") || id.endsWith("50S")
-        ? "largeSubunit"
-        : "smallSubunit";
-    const { default: data } =
+  if (
+    [
+      "plant60S",
+      "plant40S",
+      "bacterial50S",
+      "bacterial30S",
+      "largeSubunit",
+      "smallSubunit",
+    ].includes(id)
+  ) {
+    const [{ ribosomeReference }, { default: data }] = await Promise.all([
+      import("./ribosomeReference"),
       id === "plant60S"
-        ? await import("./data/ribosome-8jiv-largeSubunit.json")
+        ? import("./data/ribosome-8jiv-largeSubunit.json")
         : id === "plant40S"
-          ? await import("./data/ribosome-8jiw-smallSubunit.json")
+          ? import("./data/ribosome-8jiw-smallSubunit.json")
           : id === "bacterial50S"
-            ? await import("./data/ribosome-7k00-largeSubunit.json")
-            : await import("./data/ribosome-7k00-smallSubunit.json");
+            ? import("./data/ribosome-7k00-largeSubunit.json")
+            : id === "bacterial30S"
+              ? import("./data/ribosome-7k00-smallSubunit.json")
+              : id === "largeSubunit"
+                ? import("./data/ribosome-4ug0-largeSubunit.json")
+                : import("./data/ribosome-4ug0-smallSubunit.json"),
+    ]);
+    const subunit = ["plant60S", "bacterial50S", "largeSubunit"].includes(id)
+      ? "largeSubunit"
+      : "smallSubunit";
     return detailModel(id, ribosomeReference(id, data, subunit));
   }
   if (id === "plantRibosome") {
@@ -93,14 +106,6 @@ export async function loadDetailModel(id) {
   if (bacteriaIds.has(id)) {
     const { bacteriaDetail } = await import("./bacteriaDetails");
     return detailModel(id, bacteriaDetail(id));
-  }
-  if (id === "largeSubunit" || id === "smallSubunit") {
-    const { ribosomeReference } = await import("./ribosomeReference");
-    const { default: data } =
-      id === "largeSubunit"
-        ? await import("./data/ribosome-4ug0-largeSubunit.json")
-        : await import("./data/ribosome-4ug0-smallSubunit.json");
-    return detailModel(id, ribosomeReference(id, data));
   }
   if (["oxidativeEnzymes", "catalase", "acylCoAOxidase"].includes(id)) {
     const { peroxisomeReference } = await import("./peroxisomeReference");

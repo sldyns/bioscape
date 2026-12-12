@@ -917,3 +917,31 @@ for (const stimulus of ["on", "off"])
 console.log(
   `2026-10-04 actionPotential: ${visibleBandStates} visible band/control/state cases; palette and electrical timing preserved`,
 );
+
+// Sample the full timeline so changes to gate timing cannot skip either mouth.
+// Use the displayed spheres in world space, independent of the ion paths.
+{
+  let peak = 0;
+  for (let step = 0; step <= 200; step++) {
+    const p = step / 200;
+    syn.update(p);
+    syn.group.updateMatrixWorld(true);
+    const visible = [];
+    syn.group.traverseVisible((ion) => {
+      if (ion.name !== "postsynaptic sodium ion") return;
+      if (!ion.geometry.boundingSphere) ion.geometry.computeBoundingSphere();
+      const sphere = ion.geometry.boundingSphere
+        .clone()
+        .applyMatrix4(ion.matrixWorld);
+      for (const other of visible)
+        assert.ok(
+          sphere.center.distanceTo(other.center) + 1e-7 >=
+            sphere.radius + other.radius,
+          `postsynaptic sodium markers overlap at progress ${p}`,
+        );
+      visible.push(sphere);
+    });
+    peak = Math.max(peak, visible.length);
+  }
+  assert.ok(peak > receptors.length, "no simultaneous ions in an AMPA pore");
+}

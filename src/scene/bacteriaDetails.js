@@ -126,16 +126,25 @@ function ribosome(only) {
     }
   }
   if (only !== "bacterial50S") {
-    ball(g, [0.06, 0.43, 0.03], [0.66, 0.25, 0.4], "#a8b5a5", "bacterial30S");
+    const body = ball(
+      g,
+      [0.06, 0.43, 0.03],
+      [0.66, 0.25, 0.4],
+      "#a8b5a5",
+      "bacterial30S",
+    );
     ball(g, [0.44, 0.63, 0.02], [0.23, 0.26, 0.27], "#a8b5a5", "bacterial30S");
+    // Trace the relief in the body's ellipsoid coordinates so it stays
+    // attached around the sides and back as the specimen turns.
     for (let i = 0; i < 7; i++) {
-      const p = Array.from({ length: 22 }, (_, j) =>
-        V(
-          -0.56 + (j / 21) * 1.12,
-          0.45 + 0.16 * Math.sin((j / 21) * Math.PI),
-          0.08 + 0.3 * Math.sin(i * 0.8 + j * 0.04),
-        ),
-      );
+      const p = Array.from({ length: 22 }, (_, j) => {
+        const t = (j / 21 - 0.5) * 2.2,
+          a = (i * TAU) / 7 + 0.34 * Math.sin(3 * t + i * 0.9),
+          r = Math.cos(t);
+        return V(Math.sin(t), r * Math.cos(a), r * Math.sin(a))
+          .multiply(body.scale)
+          .add(body.position);
+      });
       tube(g, p, 0.018, "#809d93", "bacterial30S");
     }
   }
@@ -155,10 +164,17 @@ function bacterialCell() {
   const g = new T.Group();
   place(g, envelope(), "bacterialEnvelope", [0, 0, 0], 1);
   place(g, bacterialNucleoid(), "nucleoid", [0, 0.03, -0.05], 0.9);
-  place(g, plasmidModel(), "plasmids", [0.4, -1.1, 0.3], 0.31, [0.3, -0.1, 0]);
-  place(
+  const plasmid = place(
     g,
     plasmidModel(),
+    "plasmids",
+    [0.4, -1.1, 0.3],
+    0.31,
+    [0.3, -0.1, 0],
+  );
+  place(
+    g,
+    plasmid.clone(),
     "plasmids",
     [-0.3, 1.12, 0.28],
     0.27,
@@ -174,7 +190,7 @@ function bacterialCell() {
       poleScale = Math.sqrt(1 - (capOffset / ENVELOPE_RADII.inner) ** 2);
     place(
       g,
-      ribo.clone(true),
+      ribo.clone(),
       "bacterialRibosome",
       [Math.cos(a) * 0.59 * poleScale, y, Math.sin(a) * 0.44 * poleScale],
       0.14,
@@ -238,10 +254,6 @@ function bacterialCell() {
 }
 export function bacteriaDetail(id) {
   if (id === "bacterium") return bacterialCell();
-  const envelopeDetail = bacterialEnvelopeDetail(id);
-  if (envelopeDetail) return envelopeDetail;
-  const dnaDetail = bacterialDnaDetail(id);
-  if (dnaDetail) return dnaDetail;
   if (id === "bacterialDNA") {
     const g = detailModel("dna"),
       polarityLandmarks = g.userData.landmarks;
@@ -264,10 +276,16 @@ export function bacteriaDetail(id) {
     return g;
   }
 
-  if (id === "bacterialRibosome") return ribosome();
-  if (id === "bacterial50S" || id === "bacterial30S") return ribosome(id);
+  if (
+    id === "bacterialRibosome" ||
+    id === "bacterial50S" ||
+    id === "bacterial30S"
+  )
+    return ribosome(id);
   if (id === "bacterialCytoplasm") return aqueousMixture(id);
-  const appendage = bacterialAppendageDetail(id);
-  if (appendage) return appendage;
-  return null;
+  return (
+    bacterialEnvelopeDetail(id) ||
+    bacterialDnaDetail(id) ||
+    bacterialAppendageDetail(id)
+  );
 }

@@ -6,6 +6,7 @@ import {
   disposeCacheModel,
 } from "./helpers/process-cache-snapshot.mjs";
 import { createStomataScientificCacheComparison } from "./helpers/stomata-scientific-cache-delta.mjs";
+import { createPlasmodesmataScientificCacheComparison } from "./helpers/plasmodesmata-scientific-cache-delta.mjs";
 
 import {
   createRefinementComparison,
@@ -14,6 +15,10 @@ import {
 await import("../src/processes/modules/membrane/cutaway-thickness.test.mjs");
 const covered = new Set();
 const adapterCounts = {};
+const scientificComparisons = {
+  stomata: createStomataScientificCacheComparison,
+  plasmodesmata: createPlasmodesmataScientificCacheComparison,
+};
 const fixtureBytes = await fs.readFile(
   new URL("./fixtures/process-geometry-cache-b-ae697be.json", import.meta.url),
 );
@@ -58,10 +63,9 @@ for (const row of fixture.rows) {
   );
   assert.deepEqual(model.camera, constructedAgain.camera);
   disposeCacheModel(constructedAgain);
-  const scientificComparison =
-    row.id === "stomata"
-      ? createStomataScientificCacheComparison(model, reference)
-      : createRefinementComparison(row.id, model, reference);
+  const scientificComparison = scientificComparisons[row.id]
+    ? scientificComparisons[row.id](model, reference)
+    : createRefinementComparison(row.id, model, reference);
   if (scientificComparison) covered.add(row.id);
   const guard = createCurrentStateGuard(model);
   const scientificStates = new Map();
@@ -107,10 +111,15 @@ for (const row of fixture.rows) {
     disposeCacheModel(reference);
   }
 }
-assert.deepEqual([...covered].sort(), ["osmoticBalance", "stomata"]);
+assert.deepEqual([...covered].sort(), [
+  "osmoticBalance",
+  "plasmodesmata",
+  "stomata",
+]);
+assert.equal(adapterCounts.plasmodesmata, 168);
 assert.equal(poses, 756, "retain every original B-group comparison");
 console.log(
-  `PASS: ${poses} B-group comparisons retain immutable ae697be source and every pose. Unchanged models remain fully exact; stomata checks the nuclear compartment and membrane-anchored tracer paths and osmoticBalance retains every old subtree plus an asserted cut face. All current poses pass whole-scene repeated/reverse seeks and exact resource identities.`,
+  `PASS: ${poses} B-group comparisons retain immutable ae697be source and every pose. Unchanged models remain fully exact. Plasmodesmata checks axial solute spacing and unchanged passage times, stomata checks the nuclear compartment and membrane-anchored tracer paths, and osmoticBalance retains every old subtree plus an asserted cut face. All current poses pass whole-scene repeated/reverse seeks and exact resource identities.`,
 );
 
 console.log(JSON.stringify({ adapterCounts }));

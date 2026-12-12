@@ -1,20 +1,10 @@
 import * as T from "three";
-import {
-  V,
-  TAU,
-  ball,
-  tube,
-  ring,
-  addMesh,
-  hollowTube,
-} from "./microbeGeometry";
+import { V, TAU, tube, ring, addMesh, hollowTube } from "./microbeGeometry";
 import { place } from "./specimenGeometry";
 import { splitSection } from "./implicitMembrane";
 // Straight protein links need no curve samples; keep a smooth radial silhouette.
-function strut(g, a, b, radius, color, id) {
-  const start = Array.isArray(a) ? V(...a) : a,
-    end = Array.isArray(b) ? V(...b) : b,
-    direction = end.clone().sub(start);
+function strut(g, start, end, radius, color, id) {
+  const direction = end.clone().sub(start);
   const m = addMesh(
     g,
     new T.CylinderGeometry(radius, radius, direction.length(), 24),
@@ -92,8 +82,11 @@ function head(id = "phageHead") {
     a = V(),
     b = V(),
     c = V(),
-    hit = V();
-  let capsomerGeometry;
+    hit = V(),
+    capsomerGeometry = new T.SphereGeometry(1, 32, 24),
+    labelTarget = id === "phageCapsomers" && V(0.77, 0.56, 0.25);
+  let labelProtein,
+    nearest = Infinity;
   for (let i = 0; i < pos.count; i++) {
     const direction = V(
         pos.getX(i),
@@ -112,17 +105,23 @@ function head(id = "phageHead") {
       b.fromArray(facets, j + 3);
       c.fromArray(facets, j + 6);
       if (!ray.intersectTriangle(a, b, c, false, hit)) continue;
-      const normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize(),
-        p = hit.clone().addScaledVector(normal, 0.009);
+      const normal = b.sub(a).cross(c.sub(a)).normalize(),
+        p = hit.addScaledVector(normal, 0.009);
       if (p.y < -0.9 && Math.hypot(p.x, p.z) < 0.17) break;
       // Static subunits keep separate transforms and materials while sharing
       // the unchanged local sphere inside this head only.
-      capsomerGeometry ??= new T.SphereGeometry(1, 32, 24);
       const m = addMesh(g, capsomerGeometry, i % 3 ? "#b6c3d1" : "#93a5ba", id);
       m.position.copy(p);
       m.scale.set(0.029, 0.029, 0.015);
       m.quaternion.setFromUnitVectors(V(0, 0, 1), normal);
       if (p.z > 0.3) m.userData.cap = true;
+      else if (labelTarget) {
+        const distance = p.distanceToSquared(labelTarget);
+        if (distance < nearest) {
+          labelProtein = m;
+          nearest = distance;
+        }
+      }
       break;
     }
   }
@@ -142,13 +141,16 @@ function head(id = "phageHead") {
     if (da < 0) a.lerp(b, da / (da - db));
     else if (db < 0) b.lerp(a, db / (db - da));
     // Split crossing seams exactly at the removable cutaway plane.
-    const segments =
+    const cut =
       a.z > 0.3 !== b.z > 0.3
-        ? [
-            [a, a.clone().lerp(b, (0.3 - a.z) / (b.z - a.z))],
-            [a.clone().lerp(b, (0.3 - a.z) / (b.z - a.z)), b],
-          ]
-        : [[a, b]];
+        ? a.clone().lerp(b, (0.3 - a.z) / (b.z - a.z))
+        : null;
+    const segments = cut
+      ? [
+          [a, cut],
+          [cut, b],
+        ]
+      : [[a, b]];
     for (const [start, end] of segments) {
       const m = strut(g, start, end, 0.008, "#91a4b9", id);
       if ((start.z + end.z) / 2 > 0.3) m.userData.cap = true;
@@ -162,6 +164,17 @@ function head(id = "phageHead") {
       position: [0.6, 0.3, 0.3],
     },
   ];
+  if (labelProtein) {
+    // Keep the cutaway label on a retained protein's front surface after fitting.
+    const anchor = V(0, 0, -Infinity),
+      positions = capsomerGeometry.attributes.position;
+    labelProtein.updateMatrix();
+    for (let i = 0; i < positions.count; i++) {
+      hit.fromBufferAttribute(positions, i).applyMatrix4(labelProtein.matrix);
+      if (hit.z > anchor.z) anchor.copy(hit);
+    }
+    g.userData.partAnchors = { phageCapsomers: anchor.toArray() };
+  }
   return g;
 }
 function genome() {
@@ -171,20 +184,14 @@ function genome() {
     const t = i / 500,
       angle = t * TAU * 12,
       r = 0.3 + 0.35 * Math.sin(Math.PI * t),
+      x = Math.cos(angle),
+      z = Math.sin(angle),
       y = -0.92 + 1.84 * t;
-    const center = V(r * Math.cos(angle), y, r * Math.sin(angle));
     for (let s = 0; s < 2; s++) {
-      const q = t * TAU * 95 + s * Math.PI;
+      const q = t * TAU * 95 + s * Math.PI,
+        offset = 0.028 * Math.cos(q);
       paths[s].push(
-        center
-          .clone()
-          .add(
-            V(
-              0.028 * Math.cos(q) * Math.cos(angle),
-              0.028 * Math.sin(q),
-              0.028 * Math.cos(q) * Math.sin(angle),
-            ),
-          ),
+        V(r * x + offset * x, y + 0.028 * Math.sin(q), r * z + offset * z),
       );
     }
     if (i % 5 === 0)
@@ -231,11 +238,8 @@ function proteinBodyGeometry() {
   geo.computeVertexNormals();
   return geo;
 }
-function proteinBody(g, p, scale, color, id, geometry = proteinBodyGeometry()) {
-  const mesh = addMesh(g, geometry, color, id, {
-    roughness: 0.56,
-    clearcoat: 0.12,
-  });
+function proteinBody(g, p, scale, color, id, geometry) {
+  const mesh = addMesh(g, geometry, color, id, { clearcoat: 0.12 });
   mesh.position.set(...p);
   mesh.scale.set(...scale);
   return mesh;
@@ -283,22 +287,26 @@ function tail() {
   return g;
 }
 function plate() {
-  const g = new T.Group();
+  const g = new T.Group(),
+    geometry = proteinBodyGeometry();
   hollowTube(g, "phageBaseplate", 0.21, 0.21, "#a5aac0", 0.08);
   for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * TAU;
+    const a = (k / 6) * TAU,
+      x = Math.cos(a),
+      z = Math.sin(a);
     proteinBody(
       g,
-      [0.3 * Math.cos(a), 0, 0.3 * Math.sin(a)],
+      [0.3 * x, 0, 0.3 * z],
       [0.2, 0.1, 0.13],
       "#adb0c5",
       "phageBaseplate",
+      geometry,
     ).rotation.y = -a;
     tube(
       g,
       [
-        [0.29 * Math.cos(a), -0.06, 0.29 * Math.sin(a)],
-        [0.44 * Math.cos(a), -0.3, 0.44 * Math.sin(a)],
+        [0.29 * x, -0.06, 0.29 * z],
+        [0.44 * x, -0.3, 0.44 * z],
       ],
       0.038,
       "#adb0c5",
@@ -308,14 +316,17 @@ function plate() {
   return g;
 }
 function fibers() {
-  const g = new T.Group();
+  const g = new T.Group(),
+    geometry = new T.SphereGeometry(1, 32, 24);
   for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * TAU;
+    const a = (k / 6) * TAU,
+      x = Math.cos(a),
+      z = Math.sin(a);
     const points = [
-      V(0.32 * Math.cos(a), 0, 0.32 * Math.sin(a)),
-      V(0.75 * Math.cos(a), -0.18, 0.75 * Math.sin(a)),
-      V(1.22 * Math.cos(a), -0.28, 1.22 * Math.sin(a)),
-      V(1.49 * Math.cos(a), -1.02, 1.49 * Math.sin(a)),
+      V(0.32 * x, 0, 0.32 * z),
+      V(0.75 * x, -0.18, 0.75 * z),
+      V(1.22 * x, -0.28, 1.22 * z),
+      V(1.49 * x, -1.02, 1.49 * z),
     ];
     for (let j = 0; j < 3; j++)
       strut(
@@ -326,27 +337,15 @@ function fibers() {
         "#a4afc2",
         "phageFibers",
       );
-    ball(
-      g,
-      points[0].toArray(),
-      [0.065, 0.06, 0.065],
-      "#929fb5",
-      "phageFibers",
-    );
-    ball(
-      g,
-      points[2].toArray(),
-      [0.045, 0.045, 0.045],
-      "#949fb4",
-      "phageFibers",
-    );
-    ball(
-      g,
-      points[3].toArray(),
-      [0.055, 0.08, 0.055],
-      "#b4a5bb",
-      "phageFibers",
-    );
+    for (const [index, radius, height, color] of [
+      [0, 0.065, 0.06, "#929fb5"],
+      [2, 0.045, 0.045, "#949fb4"],
+      [3, 0.055, 0.08, "#b4a5bb"],
+    ]) {
+      const joint = addMesh(g, geometry, color, "phageFibers");
+      joint.position.copy(points[index]);
+      joint.scale.set(radius, height, radius);
+    }
   }
   return g;
 }
@@ -368,13 +367,13 @@ function capsomerRelief(cx, cy, phase) {
   }
   vertex(0, 0, 0.021, 0.5, 0.5);
   for (let row = 1; row <= rings; row++) {
-    const r = row / rings;
+    const r = row / rings,
+      shoulder = Math.sin(Math.PI * r);
     for (let i = 0; i < segments; i++) {
       const a = (i / segments) * TAU,
         edge = 0.125 + 0.007 * Math.cos(a * 6),
         x = edge * r * Math.cos(a),
         y = edge * r * Math.sin(a),
-        shoulder = Math.sin(Math.PI * r),
         relief =
           0.014 +
           0.036 * shoulder +
@@ -385,14 +384,6 @@ function capsomerRelief(cx, cy, phase) {
   }
   for (let i = 0; i < segments; i++)
     indices.push(0, 1 + i, 1 + ((i + 1) % segments));
-  for (let row = 0; row < rings - 1; row++)
-    for (let i = 0; i < segments; i++) {
-      const a = 1 + row * segments + i,
-        b = 1 + row * segments + ((i + 1) % segments),
-        c = a + segments,
-        d = b + segments;
-      indices.push(a, c, b, b, c, d);
-    }
   const bottomCenter = positions.length / 3;
   vertex(0, 0, -0.024, 0.5, 0.5);
   for (let i = 0; i < segments; i++) {
@@ -406,13 +397,19 @@ function capsomerRelief(cx, cy, phase) {
       0.5 + Math.sin(a) / 2,
     );
   }
-  for (let i = 0; i < segments; i++) {
-    const next = (i + 1) % segments,
-      a = 1 + (rings - 1) * segments + i,
-      b = 1 + (rings - 1) * segments + next,
-      c = bottomCenter + 1 + i,
-      d = bottomCenter + 1 + next;
-    indices.push(a, c, b, b, c, d, bottomCenter, d, c);
+  for (let row = 0; row < rings; row++) {
+    const start = 1 + row * segments,
+      last = row === rings - 1,
+      next = last ? bottomCenter + 1 : start + segments;
+    for (let i = 0; i < segments; i++) {
+      const j = (i + 1) % segments,
+        a = start + i,
+        b = start + j,
+        c = next + i,
+        d = next + j;
+      indices.push(a, c, b, b, c, d);
+      if (last) indices.push(bottomCenter, d, c);
+    }
   }
   const geo = new T.BufferGeometry();
   geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
@@ -472,36 +469,8 @@ export function phageDetail(id) {
   switch (id) {
     case "phage":
       return phage();
-    case "phageHead": {
-      const g = head("phageCapsomers");
-      // Anchor the lattice label on a retained outer protein at the cutaway rim,
-      // rather than in the empty capsid cavity. Use a real surface vertex so
-      // the leader remains on the protein after geometry merging and fitting.
-      const target = V(0.77, 0.56, 0.25),
-        protein = g.children
-          .filter(
-            (m) => m.geometry?.type === "SphereGeometry" && !m.userData.cap,
-          )
-          .reduce(
-            (best, m) =>
-              !best ||
-              m.position.distanceToSquared(target) <
-                best.position.distanceToSquared(target)
-                ? m
-                : best,
-            null,
-          ),
-        anchor = V(0, 0, -Infinity),
-        point = V();
-      protein.updateMatrix();
-      const positions = protein.geometry.attributes.position;
-      for (let i = 0; i < positions.count; i++) {
-        point.fromBufferAttribute(positions, i).applyMatrix4(protein.matrix);
-        if (point.z > anchor.z) anchor.copy(point);
-      }
-      g.userData.partAnchors = { phageCapsomers: anchor.toArray() };
-      return g;
-    }
+    case "phageHead":
+      return head("phageCapsomers");
     case "phageCapsomers":
       return capsomers();
     case "phageGenome":

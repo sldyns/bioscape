@@ -3,20 +3,63 @@ import { splitSection } from "./implicitMembrane";
 import cathepsin from "./data/cathepsin-1lya.json";
 const TAU = Math.PI * 2,
   V = (x, y, z) => new THREE.Vector3(x, y, z);
-function mesh(g, geometry, color, id, cap = false) {
-  const m = new THREE.Mesh(
-    geometry,
-    new THREE.MeshPhysicalMaterial({
-      color,
-      roughness: 0.55,
-      clearcoat: 0.12,
-      side: THREE.DoubleSide,
-    }),
-  );
-  m.userData = { hitId: id, cap };
-  g.add(m);
-  return m;
+// Both organelles use a single cut bilayer, with independent shape and finish.
+export function membraneTools(roughness, clearcoat, sides) {
+  function mesh(g, geometry, color, id, cap = false) {
+    const m = new THREE.Mesh(
+      geometry,
+      new THREE.MeshPhysicalMaterial({
+        color,
+        roughness,
+        clearcoat,
+        side: THREE.DoubleSide,
+      }),
+    );
+    m.userData = { hitId: id, cap };
+    g.add(m);
+    return m;
+  }
+  function rod(g, a, b, r, color, id, cap = false) {
+    const d = b.clone().sub(a),
+      m = mesh(
+        g,
+        new THREE.CylinderGeometry(r, r, d.length(), sides),
+        color,
+        id,
+        cap,
+      );
+    m.position.copy(a).lerp(b, 0.5);
+    m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
+    return m;
+  }
+  function shell(g, id, deform, radii, cut, rimColor, boundary) {
+    for (const [radius, color] of radii) {
+      const geo = new THREE.SphereGeometry(radius, 112, 72),
+        pos = geo.attributes.position,
+        p = V();
+      for (let i = 0; i < pos.count; i++) {
+        deform(p.fromBufferAttribute(pos, i));
+        pos.setXYZ(i, p.x, p.y, p.z);
+      }
+      geo.computeVertexNormals();
+      splitSection(geo, (p) => p[2] - cut).forEach((piece, cap) =>
+        mesh(g, piece, color, id, !!cap),
+      );
+    }
+    // Both loops stop at the same cut plane. Close only the membrane thickness.
+    const loops = radii.map(([radius]) =>
+      Array.from({ length: 160 }, (_, i) => {
+        const angle = (i / 160) * TAU;
+        return boundary(Math.cos(angle), Math.sin(angle), cut, radius);
+      }),
+    );
+    const shape = new THREE.Shape(loops[0]);
+    shape.holes.push(new THREE.Path(loops[1].reverse()));
+    mesh(g, new THREE.ShapeGeometry(shape), rimColor, id).position.z = cut;
+  }
+  return { mesh, rod, shell };
 }
+const { mesh, rod, shell } = membraneTools(0.55, 0.12, 8);
 function ball(g, p, r, color, id, cap = false) {
   const m = mesh(g, new THREE.SphereGeometry(r, 16, 12), color, id, cap);
   m.position.copy(p);
@@ -37,53 +80,20 @@ function tube(g, points, r, color, id, cap = false, segments = 64) {
     cap,
   );
 }
-function rod(g, a, b, r, color, id, cap = false) {
-  const d = b.clone().sub(a),
-    m = mesh(
-      g,
-      new THREE.CylinderGeometry(r, r, d.length(), 8),
-      color,
-      id,
-      cap,
-    );
-  m.position.copy(a).lerp(b, 0.5);
-  m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
-  return m;
-}
 const shellRadius = (n) =>
   1 + 0.035 * n.x * n.y + 0.022 * Math.sin(n.z * 4) * n.x;
-function membraneRim(g) {
-  // Close only the exposed thickness of the single bilayer, leaving its lumen open.
-  const sectionZ = 0.28,
-    loops = [1, 0.935].map((radius) => {
-      const points = [];
-      for (let i = 0; i < 160; i++) {
-        const angle = (i / 160) * TAU;
-        let lo = 0,
-          hi = 1.1;
-        for (let k = 0; k < 28; k++) {
-          const r = (lo + hi) / 2,
-            p = V(r * Math.cos(angle), r * Math.sin(angle), sectionZ),
-            length = p.length();
-          if (length > radius * shellRadius(p.divideScalar(length))) hi = r;
-          else lo = r;
-        }
-        const r = (lo + hi) / 2;
-        points.push(
-          new THREE.Vector2(r * Math.cos(angle), r * Math.sin(angle)),
-        );
-      }
-      return points;
-    }),
-    shape = new THREE.Shape(loops[0]);
-  shape.holes.push(new THREE.Path(loops[1].reverse()));
-  const rim = mesh(
-    g,
-    new THREE.ShapeGeometry(shape),
-    "#b6c6af",
-    "lysosomalMembrane",
-  );
-  rim.position.z = sectionZ;
+function rimPoint(x, y, sectionZ, radius) {
+  const p = V();
+  let lo = 0,
+    hi = 1.1;
+  for (let k = 0; k < 28; k++) {
+    const r = (lo + hi) / 2,
+      length = p.set(r * x, r * y, sectionZ).length();
+    if (length > radius * shellRadius(p.divideScalar(length))) hi = r;
+    else lo = r;
+  }
+  const r = (lo + hi) / 2;
+  return new THREE.Vector2(r * x, r * y);
 }
 function glycan(g, origin, axis, id, scale = 1, cap = false) {
   const unit = new THREE.Group();
@@ -221,24 +231,17 @@ function recycleMaterial(g) {
     [[-0.3, -0.22, 0.18], 0.18],
     [[0.05, -0.38, 0.04], 0.13],
   ]) {
-    const geo = new THREE.SphereGeometry(s, 48, 32);
-    splitSection(geo, (v) => v[2] - 0.035).forEach((piece, i) => {
-      if (i) {
-        piece.dispose();
-        return;
-      }
-      const m = mesh(g, piece, "#cfbba1", "recycling");
-      m.position.set(...p);
-    });
-    const inner = new THREE.SphereGeometry(s * 0.88, 48, 32);
-    splitSection(inner, (v) => v[2] - 0.035).forEach((piece, i) => {
-      if (i) {
-        piece.dispose();
-        return;
-      }
-      const m = mesh(g, piece, "#ded1b8", "recycling");
-      m.position.set(...p);
-    });
+    for (const [r, color] of [
+      [s, "#cfbba1"],
+      [s * 0.88, "#ded1b8"],
+    ]) {
+      const [piece, removed] = splitSection(
+        new THREE.SphereGeometry(r, 48, 32),
+        (v) => v[2] - 0.035,
+      );
+      removed.dispose();
+      mesh(g, piece, color, "recycling").position.set(...p);
+    }
   }
   const protein = [];
   for (let j = 0; j <= 64; j++) {
@@ -263,23 +266,19 @@ function recycleMaterial(g) {
 }
 export function lysosomeAssembly() {
   const g = new THREE.Group();
-  for (const [radius, color] of [
-    [1, "#86aaa1"],
-    [0.935, "#cad9c6"],
-  ]) {
-    const geo = new THREE.SphereGeometry(radius, 112, 72),
-      pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const p = V(pos.getX(i), pos.getY(i), pos.getZ(i)),
-        r = shellRadius(p.clone().normalize());
-      pos.setXYZ(i, p.x * r, p.y * r, p.z * r);
-    }
-    geo.computeVertexNormals();
-    splitSection(geo, (p) => p[2] - 0.28).forEach((piece, cap) =>
-      mesh(g, piece, color, "lysosomalMembrane", !!cap),
-    );
-  }
-  membraneRim(g);
+  shell(
+    g,
+    "lysosomalMembrane",
+    (p) => p.multiplyScalar(shellRadius(p.clone().normalize())),
+    [
+      [1, "#86aaa1"],
+      [0.935, "#cad9c6"],
+    ],
+    0.28,
+    "#b6c6af",
+    rimPoint,
+  );
+  const head = new THREE.SphereGeometry(0.014, 16, 12);
   for (let i = 0; i < 900; i++) {
     const z = 1 - (2 * (i + 0.5)) / 900,
       a = i * 2.399963,
@@ -291,14 +290,9 @@ export function lysosomeAssembly() {
       [1.008, "#b4cbc0"],
       [0.93, "#d5dfc8"],
     ])
-      ball(
-        g,
-        n.clone().multiplyScalar(rad * s),
-        0.014,
-        c,
-        "lysosomalMembrane",
-        cap,
-      );
+      mesh(g, head, c, "lysosomalMembrane", cap)
+        .position.copy(n)
+        .multiplyScalar(rad * s);
     if (Math.abs(z * rad - 0.28) < 0.035)
       rod(
         g,
@@ -353,7 +347,7 @@ export function lysosomeAssembly() {
   }
   recycleMaterial(g);
   g.userData.partAnchors = {
-    lysosomalMembrane: [-0.82, 0.15, 0.28],
+    lysosomalMembrane: [-0.9, 0.15, 0.28],
     hydrolases: [0.2, 0.38, 0],
     recycling: [0.2, -0.15, 0.17],
   };
@@ -367,7 +361,8 @@ export function lysosomeAssembly() {
   return g;
 }
 function membranePatch(pumpOnly = false) {
-  const g = new THREE.Group();
+  const g = new THREE.Group(),
+    id = pumpOnly ? "lysosomalPump" : "lysosomalMembrane";
   for (let i = -9; i <= 9; i++)
     for (let j = -6; j <= 6; j++) {
       const x = i * 0.12,
@@ -381,7 +376,7 @@ function membranePatch(pumpOnly = false) {
           V(x, y + side * 0.065, z),
           0.027,
           side > 0 ? "#a8c3b5" : "#cfdbc4",
-          "lysosomalMembrane",
+          id,
         );
         for (const dx of [-0.012, 0.012])
           rod(
@@ -390,7 +385,7 @@ function membranePatch(pumpOnly = false) {
             V(x + dx * 0.7, y + side * 0.003, z + 0.012),
             0.008,
             "#a5b59d",
-            "lysosomalMembrane",
+            id,
           );
       }
     }
@@ -459,13 +454,9 @@ function membranePatch(pumpOnly = false) {
         {
           zh: "朝向内腔的糖链",
           en: "Lumen-facing glycans",
-          position: [-0.7, -0.44, 0.3],
+          position: [-0.547, -0.39, 0.3],
         },
       ];
-  if (pumpOnly)
-    g.traverse((o) => {
-      if (o.isMesh) o.userData.hitId = "lysosomalPump";
-    });
   g.rotation.set(0.3, -0.22, -0.04);
   return g;
 }
@@ -490,12 +481,12 @@ export function lysosomeDetail(id) {
       {
         zh: "待降解的膜片",
         en: "Membrane fragments",
-        position: [-0.3, -0.22, 0.22],
+        position: [-0.47, -0.22, 0.215],
       },
       {
         zh: "蛋白质片段",
         en: "Protein fragment",
-        position: [0.2, -0.12, 0.22],
+        position: [0.2, -0.04, 0.17],
       },
     ];
     return g;

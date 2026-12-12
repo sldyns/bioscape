@@ -1,7 +1,10 @@
 import { THREE } from "../../kit.js";
 
 // Fixed-topology tube. All buffers and scratch vectors are allocated at creation.
-export function dynamicTube(parent, material, count = 240, radius = 0.05) {
+export const dynamicTube = tube.bind(null, false);
+export const strandTube = tube.bind(null, true);
+
+function tube(continuous, parent, material, count = 240, radius = 0.05) {
   const sides = 8;
   const cosines = new Float64Array(sides),
     sines = new Float64Array(sides);
@@ -24,22 +27,44 @@ export function dynamicTube(parent, material, count = 240, radius = 0.05) {
   const mesh = new THREE.Mesh(geometry, material);
   parent.add(mesh);
   const p = new THREE.Vector3(),
-    before = new THREE.Vector3(),
+    incoming = new THREE.Vector3(),
     after = new THREE.Vector3();
   const tangent = new THREE.Vector3(),
     n = new THREE.Vector3(),
     b = new THREE.Vector3();
-  const axis = new THREE.Vector3();
+  const previous = new THREE.Vector3();
   function update(sample) {
+    if (continuous) {
+      sample(0, after);
+      incoming.set(0, 0, 0);
+    }
     for (let i = 0; i <= count; i++) {
-      const t = i / count;
-      sample(t, p);
-      sample(Math.max(0, t - 0.0001), before);
-      sample(Math.min(1, t + 0.0001), after);
-      tangent.subVectors(after, before).normalize();
-      axis.set(0, 0, 1);
-      if (Math.abs(tangent.z) > 0.9) axis.set(0, 1, 0);
-      n.crossVectors(tangent, axis).normalize();
+      if (continuous) {
+        // Bisect adjacent segment directions to transport the strand's frame
+        // across unequal edges. Each ring center is sampled only once.
+        p.copy(after);
+        if (i < count) sample((i + 1) / count, after);
+        b.subVectors(after, p).normalize();
+        tangent.addVectors(incoming, b).normalize();
+        incoming.copy(b);
+      } else {
+        // Short markers use the pointwise tangent and a fixed reference axis.
+        const t = i / count;
+        sample(t, p);
+        sample(Math.max(0, t - 0.0001), incoming);
+        sample(Math.min(1, t + 0.0001), after);
+        tangent.subVectors(after, incoming).normalize();
+      }
+      if (continuous && i) {
+        // Reflect in the tangent bisector plane to carry the normal
+        // from the previous ring without introducing axial twist.
+        n.reflect(previous.add(tangent).normalize());
+      } else {
+        b.set(0, 0, 1);
+        if (Math.abs(tangent.z) > 0.9) b.set(0, 1, 0);
+        n.crossVectors(tangent, b).normalize();
+      }
+      if (continuous) previous.copy(tangent);
       b.crossVectors(tangent, n).normalize();
       for (let j = 0; j < sides; j++) {
         const c = cosines[j],

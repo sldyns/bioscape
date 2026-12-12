@@ -1,3 +1,4 @@
+import { boxFitDistance } from "../scene/viewFraming.js";
 import { resetSharedRenderingState } from "../scene/resetSharedRenderingState.js";
 import React, {
   useEffect,
@@ -667,48 +668,29 @@ export default function ProcessScene({
         camera.lookAt(target);
         camera.updateMatrixWorld();
 
-        const corners = [];
-        for (const x of [bounds.min.x, bounds.max.x])
-          for (const y of [bounds.min.y, bounds.max.y])
-            for (const z of [bounds.min.z, bounds.max.z])
-              corners.push(new THREE.Vector3(x, y, z).sub(target));
+        const axes = [
+          new THREE.Vector3(),
+          new THREE.Vector3(),
+          new THREE.Vector3(),
+        ];
         const fitDistance = (
           viewCamera = camera,
           viewTarget = controls.target,
         ) => {
-          const right = new THREE.Vector3().setFromMatrixColumn(
-            viewCamera.matrixWorld,
-            0,
-          );
-          const up = new THREE.Vector3().setFromMatrixColumn(
-            viewCamera.matrixWorld,
-            1,
-          );
-          const back = new THREE.Vector3().setFromMatrixColumn(
-            viewCamera.matrixWorld,
-            2,
-          );
-          const tanVertical = Math.tan(
-            THREE.MathUtils.degToRad(viewCamera.fov / 2),
-          );
-          const tanHorizontal = tanVertical * viewCamera.aspect;
-          // Corners are relative to the model's initial target. A restored view
-          // can look at a different target while retaining the same world bounds.
-          const targetOffset = target.clone().sub(viewTarget);
-          const rightOffset = targetOffset.dot(right);
-          const upOffset = targetOffset.dot(up);
-          const backOffset = targetOffset.dot(back);
+          for (let i = 0; i < 3; i++)
+            axes[i].setFromMatrixColumn(viewCamera.matrixWorld, i);
+          // Use world bounds relative to the active target, including restored pans.
+          const ky =
+            1.09 / Math.tan(THREE.MathUtils.degToRad(viewCamera.fov / 2));
           return Math.max(
             0.5,
-            ...corners.map(
-              (corner) =>
-                corner.dot(back) +
-                backOffset +
-                1.12 *
-                  Math.max(
-                    Math.abs(corner.dot(right) + rightOffset) / tanHorizontal,
-                    Math.abs(corner.dot(up) + upOffset) / tanVertical,
-                  ),
+            boxFitDistance(
+              bounds,
+              viewTarget,
+              -1,
+              axes,
+              ky / viewCamera.aspect,
+              ky,
             ),
           );
         };

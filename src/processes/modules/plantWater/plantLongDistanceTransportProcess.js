@@ -360,10 +360,11 @@ const process = {
     guardBottom.name = "lower leaf guard cell";
     k.segment([3.17, 3.48, 0], [3.17, 4.05, 0], 0.08, k.material("#c1c7a8"));
     k.segment([3.17, 0.74, 0], [3.17, 1.33, 0], 0.08, k.material("#c1c7a8"));
-    const xylem = [];
+    const xylem = [],
+      xylemMaterial = k.material("#427fa7");
     for (let i = 0; i < 14; i++)
       xylem.push(
-        k.ball([0, 0, 0], [0.055, 0.14, 0.055], k.material("#427fa7")),
+        k.ball([-0.85 + Math.sin(i * 2.4) * 0.16, 0, 0.1], 1, xylemMaterial),
       );
     const uptake = [];
     const uptakeMaterial = k.material("#5b98bb", {
@@ -423,7 +424,8 @@ const process = {
         2,
       ),
       k.label([2.15, 2.37, 0.1], "胞间气隙", "Intercellular air space", 2),
-      k.label([3.6, 1.25, 0.6], "气孔 → 空气", "Stoma → atmosphere", 3),
+      // Symmetric motion leaves the outlet centered between the guard cells.
+      k.label([3.16, 2.37, 0.15], "气孔 → 空气", "Stoma → atmosphere", 3),
     ];
     const updateLabelAnchors = [
       bindPointLabel(labels[0], rootCells[0], [0, 0, 0.28]),
@@ -450,39 +452,34 @@ const process = {
         distance = 4 * p - (close ? 3.32 * integral : 0);
       guardTop.position.y = 2.94 - 0.25 * closure;
       guardBottom.position.y = 1.8 + 0.25 * closure;
-      // This annotation names the outlet region between the two real cells.
-      labels[4].position[0] =
-        (guardTop.position.x + guardBottom.position.x) / 2;
-      labels[4].position[1] =
-        (guardTop.position.y + guardBottom.position.y) / 2;
-      labels[4].position[2] = 0.15;
       updateLabelAnchors.forEach((updateAnchor) => updateAnchor());
+      const rise = ease(p, 0.28, 0.31),
+        uptakeStart = ease(p, 0.43, 0.46);
       xylem.forEach((m, i) => {
-        m.visible = p > 0.28;
-        m.position.set(
-          -0.85 + Math.sin(i * 2.4) * 0.16,
-          -2.5 + ((distance + i / 14) % 1) * 5.14,
-          0.1,
-        );
+        const t = (distance + i / 14) % 1;
+        // Taper opaque tracers to zero where they recycle along the column.
+        const size = Math.min(rise, 16 * t, 16 * (1 - t));
+        m.visible = size > 0;
+        m.position.y = -2.5 + 5.14 * t;
+        m.scale.set(0.055 * size, 0.14 * size, 0.055 * size);
       });
       uptake.forEach((m, i) => {
         m.visible = p > 0.43;
         const t = (distance + i / 6) % 1;
         rootPath.getPoint(t, m.position);
         m.material.opacity =
-          ease(p, 0.43, 0.46) * ease(t, 0, 0.045) * (1 - ease(t, 0.95, 1));
+          uptakeStart * ease(t, 0, 0.045) * (1 - ease(t, 0.95, 1));
       });
+      const vaporStart = ease(p, 0.14, 0.18),
+        residual = 1 - ease(closure, 0.35, 0.95);
       vapor.forEach((m, i) => {
         const t = (distance + i / 15) % 1;
         vaporPaths[i].getPoint(t, m.position);
         // Smooth density reduction preserves in-flight continuity while the
         // integrated travel distance slows. Endpoint fades also hide recycling.
-        const cohort = i < 3 ? 1 : 1 - ease(closure, 0.35, 0.95);
+        const cohort = i < 3 ? 1 : residual;
         m.material.opacity =
-          ease(p, 0.14, 0.18) *
-          cohort *
-          ease(t, 0, 0.045) *
-          (1 - ease(t, 0.92, 1));
+          vaporStart * cohort * ease(t, 0, 0.045) * (1 - ease(t, 0.92, 1));
       });
       group.userData = {
         process: "plantLongDistanceTransport",

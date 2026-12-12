@@ -49,7 +49,8 @@ function create() {
   const chromosomes = Array.from({ length: 4 }, (_, i) =>
     [-1, 1].map((side) => {
       const chromatid = k.chromatid(
-        side,
+        // Mirror the arms away from the sister interface at the plate.
+        -side,
         i % 2 ? 0.36 : 0.44,
         i < 2 ? k.green : k.purple,
       );
@@ -58,7 +59,7 @@ function create() {
         side,
         index: i,
         fibre: k.bundle(),
-        cohesion: k.line(k.gold),
+        cohesion: side === -1 && k.line(k.gold),
       };
     }),
   ).flat();
@@ -124,7 +125,7 @@ function create() {
       align = ease(p, 0.1, 0.36);
     const separate = ease(p, 0.48, 0.73),
       furrow = ease(p, 0.68, 0.93),
-      exit = ease(p, 0.76, 0.94);
+      exit = ease(p, 0.74, 0.87);
     // Settle the centrosomes in the daughter cytoplasm before the new nuclear
     // envelope appears. The nucleus keeps its full chromosome-enclosing size.
     const poleSettlement = ease(p, 0.8, 0.87),
@@ -132,15 +133,15 @@ function create() {
       nuclearAssembly = ease(p, 0.87, 0.94);
     const abscission = ease(p, 0.91, 0.97);
     cell.opacity(1 - abscission);
-    cell.shape(furrow * 0.985, 1 + furrow * 0.16);
+    const pinch = furrow * 0.985;
+    cell.shape(pinch, 1 + furrow * 0.16);
     daughters.forEach((c) => c.opacity(abscission));
     initialNucleus.reveal(1 - ease(p, 0.04, 0.19));
     nuclei.forEach((n) => n.reveal(nuclearAssembly));
     ring.visible = p >= 0.68 && p < 0.94;
-    ring.scale.set(1.38 * (1 - furrow * 0.97), 2.25 * (1 - furrow * 0.97), 1);
+    ring.scale.set(1.38 * (1 - pinch), 2.25 * (1 - pinch), 1);
     poles.forEach((pole, i) => {
       pole.position.x = (i ? 1 : -1) * poleX;
-      pole.visible = true;
       pole.scale.setScalar(1 - 0.45 * poleSettlement);
     });
     const astralExtension =
@@ -161,23 +162,30 @@ function create() {
         0.016 * (1 - ease(p, 0.78, 0.83)),
       );
     });
+    // Pack the chromosome sets before either daughter envelope closes.
+    const scale = 1 - exit * 0.18,
+      spacing = 0.84 * (1 - 0.26 * exit),
+      lag = 0.39 * Math.sin(Math.PI * separate),
+      spindleVisible = p > 0.1 && p < 0.84,
+      spindleWidth = 1 - ease(p, 0.74, 0.84);
     chromosomes.forEach((c) => {
       const i = c.index,
         side = c.side;
-      const startX = [-0.68, 0.48, -0.25, 0.7][i];
-      const y = (i - 1.5) * 0.87;
-      const stalledOffset = blocked && i === 3 ? 0.55 * capture : 0;
+      const startX = [-0.45, 0.48, -0.25, 0.38][i];
+      const y = (i - 1.5) * spacing,
+        z = 0.15 + (i % 2) * 0.08;
+      const stalledOffset = blocked && i === 3 ? 0.55 * align * capture : 0;
       c.group.position.set(
         startX * (1 - align) + side * (0.12 + 1.82 * separate) + stalledOffset,
-        y * (1 - 0.2 * exit),
-        0.23 + (i % 2) * 0.13,
+        y,
+        z,
       );
       c.group.rotation.z = (1 - align) * (i % 2 ? -0.3 : 0.27);
-      c.group.scale.setScalar(1 - exit * 0.12);
+      c.group.scale.setScalar(scale);
       // Centromere leads poleward while chromosome arms trail smoothly.
-      c.setDeflection(0, -side * 0.23 * Math.sin(Math.PI * separate));
+      c.setDeflection(0, -side * lag);
       const attached = !(blocked && i === 3 && side === 1);
-      c.fibre.visible = p > 0.1 && p < 0.84;
+      c.fibre.visible = spindleVisible;
       c.orientKinetochore(side, !attached);
       const { x: tx, y: ty, z: tz } = c.attachmentPoint();
       const reach = attached ? capture : capture * 0.58;
@@ -189,22 +197,23 @@ function create() {
         side * poleX + (tx - side * poleX) * reach,
         ty * reach,
         tz * reach,
-        0.009 * (1 - ease(p, 0.74, 0.84)),
+        0.009 * spindleWidth,
       );
-      c.cohesion.visible = separate < 0.02 && side === -1;
+      if (!c.cohesion) return;
+      c.cohesion.visible = separate === 0;
       k.setSegment(
         c.cohesion,
         c.group.position.x,
         y,
-        0.27,
+        z + 0.04,
         c.group.position.x + 0.24,
         y,
-        0.27,
+        z + 0.04,
         0.045,
       );
     });
     overlaps.forEach(({ mesh, side, y, z }) => {
-      mesh.visible = p > 0.1 && p < 0.84;
+      mesh.visible = spindleVisible;
       k.setBundle(
         mesh,
         side * poleX * 0.94,
@@ -213,14 +222,14 @@ function create() {
         -side * (0.72 - 0.3 * separate),
         y,
         z + side * 0.022,
-        0.008 * (1 - ease(p, 0.74, 0.84)),
+        0.008 * spindleWidth,
         y * 0.45,
       );
     });
     labels[0].active = p < 0.94;
     labels[1].active = p < 0.83;
     labels[2].active = p < 0.48;
-    labels[3].active = p >= 0.68 && p < 0.94;
+    labels[3].active = ring.visible;
     labels[4].active = blocked && requested >= 0.4;
     labels[5].active = p >= 0.94;
     anchors.forEach((anchor) => anchor());
@@ -234,7 +243,7 @@ function create() {
       sisterSeparation: separate,
       cytokinesisComplete: p >= 0.94,
       daughterCount: p >= 0.94 ? 2 : 1,
-      spindleAttachments: blocked ? 7 : 8,
+      spindleAttachments: capture < 1 || !spindleVisible ? 0 : blocked ? 7 : 8,
       microtubulesPerKinetochoreBundle: 5,
       chromosomeSurface:
         "schematic folded chromatin domains, not an atomic or 30-nm-fibre reconstruction",

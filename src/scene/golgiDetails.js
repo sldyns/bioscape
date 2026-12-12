@@ -63,7 +63,7 @@ function cisternaGeometry(bud = true) {
         r: [0.14, h, 0.12],
       });
     }
-  if (bud)
+  if (bud) {
     for (let i = 0; i <= 36; i++) {
       const x = 1.16 + (i / 36) * 0.22;
       samples.push({
@@ -71,8 +71,8 @@ function cisternaGeometry(bud = true) {
         r: [0.105, 0.058, 0.058],
       });
     }
-  if (bud)
     samples.push({ p: [1.49, bowl(1.16) + 0.055, 0], r: [0.19, 0.17, 0.17] });
+  }
   return implicitMembrane(samples, [2.05, 0.62, 0.78], 112).map((geo) =>
     splitSection(geo, (p) => p[2] - 0.015),
   );
@@ -89,7 +89,7 @@ function cisterna(g, pieces, k, count) {
   );
   pieces.forEach((halves, i) =>
     halves.forEach((geo, cap) =>
-      mesh(group, geo.clone(), i ? "#d9b29c" : outer, "golgiCisternae", !!cap),
+      mesh(group, geo, i ? "#d9b29c" : outer, "golgiCisternae", !!cap),
     ),
   );
 }
@@ -132,21 +132,21 @@ export function vesicleAssembly({
   const g = new THREE.Group();
   if (!cargoOnly) {
     // Reuse identical primitive buffers until the final material/hit-ID batching.
-    const headGeometry = new THREE.SphereGeometry(1, 12, 8),
-      tailGeometry = new THREE.CylinderGeometry(0.006, 0.006, 1, 6),
-      sectionZ = 0.28;
+    const sectionZ = 0.28;
     for (const [r, c] of [
       [1, "#d5a18f"],
       [0.92, "#e8c8b0"],
     ]) {
       const geo = new THREE.SphereGeometry(r, 72, 48);
-      splitSection(geo, (p) => p[2] - 0.28).forEach((part, cap) =>
+      splitSection(geo, (p) => p[2] - sectionZ).forEach((part, cap) =>
         mesh(g, part, c, "vesicleMembrane", !!cap),
       );
     }
     // Each leaflet has its own heads and two tails pointing toward the core.
     // Clip molecular detail at the same physical plane as both membrane faces.
-    if (!small)
+    if (!small) {
+      const headGeometry = new THREE.SphereGeometry(1, 12, 8),
+        tailGeometry = new THREE.CylinderGeometry(0.006, 0.006, 1, 6);
       for (let i = 0; i < 1100; i++) {
         const z = 1 - (2 * (i + 0.5)) / 1100,
           a = i * 2.399963,
@@ -177,24 +177,19 @@ export function vesicleAssembly({
           for (const [head, core] of [
             [0.993, 0.963],
             [0.932, 0.957],
-          ])
+          ]) {
+            const length = Math.abs(head - core),
+              rotation = new THREE.Quaternion().setFromUnitVectors(
+                V(0, Math.sign(core - head), 0),
+                n,
+              );
             for (const sign of [-1, 1]) {
-              const p = n
-                  .clone()
-                  .multiplyScalar(head)
-                  .addScaledVector(tangent, sign),
-                q = n
-                  .clone()
-                  .multiplyScalar(core)
-                  .addScaledVector(tangent, sign),
-                d = q.clone().sub(p),
-                center = p.clone().lerp(q, 0.5),
-                rotation = new THREE.Quaternion().setFromUnitVectors(
-                  V(0, 1, 0),
-                  d.clone().normalize(),
-                );
-              if (Math.abs(center.z - sectionZ) < d.length() / 2 + 0.006) {
-                const geo = tailGeometry.clone().scale(1, d.length(), 1);
+              const center = n
+                .clone()
+                .multiplyScalar((head + core) / 2)
+                .addScaledVector(tangent, sign);
+              if (Math.abs(center.z - sectionZ) < length / 2 + 0.006) {
+                const geo = tailGeometry.clone().scale(1, length, 1);
                 geo
                   .applyQuaternion(rotation)
                   .translate(center.x, center.y, center.z);
@@ -210,16 +205,14 @@ export function vesicleAssembly({
                   "vesicleMembrane",
                   center.z > sectionZ,
                 );
-                m.scale.y = d.length();
+                m.scale.y = length;
                 m.position.copy(center);
                 m.quaternion.copy(rotation);
               }
             }
+          }
         }
       }
-    if (small) {
-      headGeometry.dispose();
-      tailGeometry.dispose();
     }
     // Low-profile transmembrane proteins, without a universal vesicle coat.
     for (let k = 0; k < 7; k++) {
@@ -265,9 +258,11 @@ export function golgiAssembly({ single = false, vesicles = true } = {}) {
     count = single ? 1 : 5;
   for (let k = 0; k < count; k++)
     cisterna(g, single || k === 0 || k === 3 ? pieces : plain, k, count);
-  pieces.flat().forEach((x) => x.dispose());
-  plain?.flat().forEach((x) => x.dispose());
-  if (vesicles && !single)
+  if (vesicles && !single) {
+    const vesicle = vesicleAssembly({ small: true });
+    vesicle.traverse((o) => {
+      if (o.isMesh) o.userData.hitId = "vesicles";
+    });
     for (const [x, y, z, s] of [
       [-1.65, 0.9, 0.04, 0.14],
       [-1.5, 0.58, -0.15, 0.11],
@@ -275,14 +270,12 @@ export function golgiAssembly({ single = false, vesicles = true } = {}) {
       [1.88, -0.96, -0.12, 0.12],
       [1.5, -1.05, 0.18, 0.13],
     ]) {
-      const v = vesicleAssembly({ small: true });
+      const v = vesicle.clone();
       v.position.set(x, y, z);
       v.scale.setScalar(s);
-      v.traverse((o) => {
-        if (o.isMesh) o.userData.hitId = "vesicles";
-      });
       g.add(v);
     }
+  }
   if (!single)
     g.userData.partAnchors = {
       vesicles: [1.98, -0.68, 0.04],

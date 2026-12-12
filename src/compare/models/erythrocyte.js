@@ -41,10 +41,8 @@ function tube(points, radius = 0.025, steps = 28) {
     false,
   );
 }
-function rod(a, b, r = 0.02) {
-  const av = V(a),
-    bv = V(b),
-    d = bv.clone().sub(av);
+function rod(a, b, r) {
+  const d = b.clone().sub(a);
   const geo = new T.CylinderGeometry(r, r, d.length(), 8);
   geo.applyQuaternion(
     new T.Quaternion().setFromUnitVectors(
@@ -52,8 +50,7 @@ function rod(a, b, r = 0.02) {
       d.normalize(),
     ),
   );
-  geo.translate(...av.lerp(bv, 0.5).toArray());
-  return geo;
+  return geo.translate(...a.clone().lerp(b, 0.5).toArray());
 }
 
 // Evans–Fung axisymmetric profile in μm. Both poles have a nonzero z;
@@ -72,13 +69,11 @@ function profile(scale) {
     );
   });
 }
-function surface(scale, start, length) {
-  return new T.LatheGeometry(profile(scale), 112, start, length).rotateX(
-    Math.PI / 2,
-  );
+function surface(points, start, length) {
+  return new T.LatheGeometry(points, 112, start, length).rotateX(Math.PI / 2);
 }
-function section(scale, phi) {
-  const geo = new T.ShapeGeometry(new T.Shape(profile(scale)));
+function section(points, phi) {
+  const geo = new T.ShapeGeometry(new T.Shape(points));
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const r = p.getX(i),
@@ -88,9 +83,9 @@ function section(scale, phi) {
   geo.computeVertexNormals();
   return geo;
 }
-function rim(scale, phi) {
+function rim(points, phi) {
   return tube(
-    profile(scale).map((p) => [p.x * Math.sin(phi), -p.x * Math.cos(phi), p.y]),
+    points.map((p) => [p.x * Math.sin(phi), -p.x * Math.cos(phi), p.y]),
     0.012,
     180,
   );
@@ -98,16 +93,18 @@ function rim(scale, phi) {
 function whole() {
   const g = new T.Group(),
     s = 1.9 / 3.91,
+    outer = profile(s),
+    inner = profile(s * 0.985),
     angle = 1.5 * Math.PI;
   for (const cap of [false, true]) {
     const start = cap ? angle : 0,
       length = cap ? TAU - angle : angle;
-    add(g, surface(s, start, length), "#c65363", MEMBRANE, { cap });
-    add(g, surface(s * 0.985, start, length), "#a83e51", CYTOSOL, { cap });
+    add(g, surface(outer, start, length), "#c65363", MEMBRANE, { cap });
+    add(g, surface(inner, start, length), "#a83e51", CYTOSOL, { cap });
   }
   for (const phi of [0, angle]) {
-    add(g, section(s * 0.985, phi), "#cf7b83", CYTOSOL, { cutOnly: true });
-    add(g, rim(s, phi), "#e9b3ac", MEMBRANE, { cutOnly: true });
+    add(g, section(inner, phi), "#cf7b83", CYTOSOL, { cutOnly: true });
+    add(g, rim(outer, phi), "#e9b3ac", MEMBRANE, { cutOnly: true });
   }
   g.rotation.set(-0.28, -0.34, -0.2);
   g.userData.partAnchors = {
@@ -250,28 +247,28 @@ function membrane() {
     {
       zh: "胞外侧 · 脂质头部",
       en: "Extracellular lipid heads",
-      position: [1.35, 0.29, -0.55],
+      position: [1.343, 0.311, -0.549],
     },
     {
       zh: "双层疏水尾部",
       en: "Hydrophobic bilayer core",
-      position: [1.8, 0, 0.9],
+      position: [1.774, -0.028, 0.944],
     },
     {
       zh: "胞质侧血影蛋白网",
       en: "Cytoplasmic spectrin network",
-      position: [0.48, -0.88, 0.8],
+      position: [0.505, -0.88, 0.775],
     },
     {
       zh: "短肌动蛋白连接点",
       en: "Short actin junction",
-      position: [-1.1, -0.83, 0.16],
+      position: [-1.09, -0.83, 0.167],
     },
-    { zh: "带 3 二聚体", en: "Band 3 dimer", position: [-0.48, 0.35, 0.12] },
+    { zh: "带 3 二聚体", en: "Band 3 dimer", position: [-0.515, 0.322, 0.12] },
     {
       zh: "锚蛋白连接",
       en: "Ankyrin attachment",
-      position: [-0.36, -0.65, 0.15],
+      position: [-0.341, -0.643, 0.103],
     },
   ];
   g.userData.molecularDetail = {
@@ -386,74 +383,62 @@ function haemoglobin() {
   const center = bounds.getCenter(new T.Vector3()),
     scale = 3.65 / Math.max(...bounds.getSize(new T.Vector3()).toArray());
   const point = (p) => V(p).sub(center).multiplyScalar(scale);
-  const chainColors = {
-    A: "#bd6d7b",
-    B: "#9db8b2",
-    C: "#d69b9e",
-    D: "#729c98",
+  // Front-facing Cα residues keep the labels on the measured traces, away
+  // from the heme pockets near the subunit centroids.
+  const chains = {
+    A: ["#bd6d7b", 126],
+    B: ["#9db8b2", 67],
+    C: ["#d69b9e", 58],
+    D: ["#729c98", 128],
   };
   const landmarks = [];
   for (const [chain, rows] of Object.entries(HB.chains)) {
-    let segment = [],
-      previous = null;
+    const [color, anchor] = chains[chain],
+      alpha = "AC".includes(chain),
+      helices = alpha ? alphaHelices : betaHelices,
+      points = rows.map((row) => point(row.slice(1)));
     const segments = [];
-    for (const row of rows) {
-      const p = point(row.slice(1));
+    for (let i = 1, start = 0; i <= rows.length; i++) {
       if (
-        previous &&
-        (row[0] !== previous[0] + 1 ||
-          V(row.slice(1)).distanceTo(V(previous.slice(1))) > 6)
-      ) {
-        segments.push({
-          points: segment,
-          first: previous[0] - segment.length + 1,
-        });
-        segment = [];
-      }
-      segment.push(p);
-      previous = row;
+        i < rows.length &&
+        rows[i][0] === rows[i - 1][0] + 1 &&
+        points[i].distanceTo(points[i - 1]) <= 6 * scale
+      )
+        continue;
+      if (i - start > 1)
+        segments.push(
+          globinTrace(points.slice(start, i), rows[start][0], helices),
+        );
+      start = i;
     }
-    segments.push({ points: segment, first: previous[0] - segment.length + 1 });
-    const helices = "AC".includes(chain) ? alphaHelices : betaHelices;
-    batch(
-      g,
-      segments
-        .filter((segment) => segment.points.length > 1)
-        .map(({ points, first }) => globinTrace(points, first, helices)),
-      chainColors[chain],
-      CYTOSOL,
-    );
-    const c = rows
-      .reduce((v, row) => v.add(point(row.slice(1))), new T.Vector3())
-      .divideScalar(rows.length);
+    batch(g, segments, color, CYTOSOL);
     landmarks.push({
-      zh: `${"AC".includes(chain) ? "α" : "β"} 亚基 ${chain} · 实验主链`,
-      en: `${"AC".includes(chain) ? "α" : "β"} subunit ${chain} · Cα trace`,
-      position: c.toArray(),
+      zh: `${alpha ? "α" : "β"} 亚基 ${chain} · 实验主链`,
+      en: `${alpha ? "α" : "β"} subunit ${chain} · Cα trace`,
+      position: points[rows.findIndex(([id]) => id === anchor)].toArray(),
     });
   }
   const bonds = [],
     atoms = [],
     irons = [];
   for (const heme of Object.values(HB.hemes)) {
-    const iron = point(heme.find(([name]) => name === "FE").slice(1));
+    const points = heme.map((row) => point(row.slice(1))),
+      iron = points[heme.findIndex(([name]) => name === "FE")];
     for (let i = 0; i < heme.length; i++) {
-      const [name, ...raw] = heme[i],
-        p = point(raw);
+      const [name] = heme[i],
+        p = points[i];
       if (name === "FE") {
         irons.push(sphere(p.toArray(), [0.065, 0.065, 0.065]));
         continue;
       }
       atoms.push(sphere(p.toArray(), [0.026, 0.026, 0.026]));
       if (["NA", "NB", "NC", "ND"].includes(name))
-        bonds.push(rod(p.toArray(), iron.toArray(), 0.016));
+        bonds.push(rod(p, iron, 0.016));
       for (let j = i + 1; j < heme.length; j++) {
         if (heme[j][0] === "FE") continue;
-        const distance = V(raw).distanceTo(V(heme[j].slice(1)));
+        const distance = p.distanceTo(points[j]) / scale;
         if (distance > 1 && distance < 1.85)
-          bonds.push(
-            rod(p.toArray(), point(heme[j].slice(1)).toArray(), 0.018),
-          );
+          bonds.push(rod(p, points[j], 0.018));
       }
     }
   }

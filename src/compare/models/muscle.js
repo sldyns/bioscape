@@ -72,13 +72,9 @@ function add(g, geo, color, id, flags = {}, appearance = {}) {
 }
 function batch(g, geos, color, id, flags = {}, appearance = {}) {
   if (!geos.length) return;
-  const normalized = geos.map((a) => {
-    const b = a.clone();
-    b.deleteAttribute("uv");
-    return b;
-  });
-  const geo = mergeGeometries(normalized);
-  normalized.forEach((a) => a.dispose());
+  // Each batch owns its inputs and releases them immediately after merging.
+  for (const a of geos) a.deleteAttribute("uv");
+  const geo = mergeGeometries(geos);
   geos.forEach((a) => a.dispose());
   return add(g, geo, color, id, flags, appearance);
 }
@@ -506,18 +502,12 @@ function sarcomere(id = ids.sarcomere) {
       }
       const pts = Array.from({ length: 64 }, (_, j) => {
         const x = sign * (0.454 + (j * 2.012) / 63),
-          a = j * 0.845;
+          a = (j * 43 * 1.24) / 63;
         return [x, y + 0.042 * Math.cos(a), z + 0.042 * Math.sin(a)];
       });
       regulators.push(tube(pts, 0.009, 64));
       for (let j = 0; j < 5; j++)
-        regulators.push(
-          ball(
-            [sign * (0.65 + j * 0.4), y + 0.049, z],
-            [0.043, 0.022, 0.028],
-            10,
-          ),
-        );
+        regulators.push(ball(pts[6 + j * 13], [0.043, 0.022, 0.028], 10));
     }
   for (const x of [-2.5, 2.5]) {
     zgrid.push(ring(x, 0.75, 0.024));
@@ -841,7 +831,7 @@ function triadDetail() {
     for (let j = 0; j < 9; j++) {
       const y = -1.42 + j * 0.355;
       feet.push(
-        new T.BoxGeometry(0.13, 0.17, 0.12).translate(sign * 0.225, y, 0.015),
+        new T.BoxGeometry(0.16, 0.17, 0.12).translate(sign * 0.21, y, 0),
       );
       for (const dz of [-0.053, 0.053])
         feet.push(ball([sign * 0.24, y, dz], [0.045, 0.073, 0.043], 12));
@@ -1197,13 +1187,15 @@ function whole() {
   const rods = [],
     endFaces = [];
   const centres = muscleMyofibrilCentres(),
+    fibril = stripedRod(length, 30, 0.064),
     face = fibrilCropFace(0.064, 6, 4);
   for (const [y, z] of centres) {
-    rods.push(stripedRod(length, 30, 0.064, y, z));
+    rods.push(fibril.clone().translate(0, y, z));
     for (const x of [-length / 2, length / 2])
       endFaces.push(face.clone().translate(x, y, z));
   }
   batch(g, rods, "#ffffff", ids.fibril, {}, { vertexColors: true });
+  fibril.dispose();
   face.dispose();
   batch(
     g,
@@ -1224,7 +1216,7 @@ function whole() {
       .rotateX(angle)
       .translate(x, y, z);
     nuclei.push(n);
-    nucleoli.push(ball([x, y * 0.982, z * 0.982], [0.042, 0.022, 0.03], 12));
+    nucleoli.push(ball([x, 0.816, 0], [0.042, 0.022, 0.03], 12).rotateX(angle));
   }
   batch(g, nuclei, C.nuclear, ids.nucleus);
   batch(g, nucleoli, "#ad809b", ids.nucleus);

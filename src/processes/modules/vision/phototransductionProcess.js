@@ -123,7 +123,7 @@ function create() {
   group.name =
     "Mammalian rod outer segment, disk-to-plasma-membrane phototransduction";
   const disk = rodDisks(k);
-  const { plasma, channel, channelY, setOpen } = rodChannel(k);
+  const { plasma, channel, setOpen } = rodChannel(k);
   const {
     rhodopsin,
     retinal,
@@ -213,14 +213,13 @@ function create() {
     };
   });
   const cyclaseSite = new THREE.Vector3(-0.63, 0.54, -0.765);
-  const bound = [-0.52, 0.52].map((x, i) => {
+  const bound = [-1, 1].map((side) => {
     const item = molecule(channel, "CNG-bound-cGMP");
-    const home = new THREE.Vector3(x, 0, -0.3);
-    const free = new THREE.Vector3(
-      x * (1.18 + i * 0.05),
-      0.22 * (i ? 1 : -1),
-      -0.61,
-    );
+    // Face both phosphates toward their binding domains, leaving the
+    // nucleotide bodies exposed on the cytosolic surface.
+    if (side > 0) item.m.rotation.z = Math.PI;
+    const home = new THREE.Vector3(side * 0.56, 0, -0.36);
+    const free = new THREE.Vector3(side * 0.64, side * 0.22, -0.61);
     return { ...item, home, free };
   });
 

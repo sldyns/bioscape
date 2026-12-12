@@ -7,22 +7,18 @@ export function duplex(g, points, id, radius = 0.027, closed = false) {
     points.map((p) => (Array.isArray(p) ? V(...p) : p)),
     closed,
   );
-  const n = Math.max(96, Math.ceil((curve.getLength() / radius) * 3)),
+  const length = curve.getLength() / radius,
+    twist = length * 1.6,
+    angle = closed ? Math.round(twist / TAU) * TAU : twist,
+    n = Math.max(96, Math.ceil(length * 3)),
     frames = curve.computeFrenetFrames(n, closed);
   const strands = [[], []];
   for (let i = 0; i <= n; i++) {
     const p = curve.getPointAt(i / n),
-      a =
-        (i / n) *
-        (closed
-          ? Math.round(((curve.getLength() / radius) * 1.6) / TAU) * TAU
-          : (curve.getLength() / radius) * 1.6);
+      a = (i / n) * angle;
     const offset = frames.normals[i]
-      .clone()
       .multiplyScalar(Math.cos(a) * radius)
       .addScaledVector(frames.binormals[i], Math.sin(a) * radius);
-    strands[0].push(p.clone().add(offset));
-    strands[1].push(p.clone().sub(offset));
     if (i % 5 === 0) {
       const d = offset.clone().multiplyScalar(2),
         m = addMesh(
@@ -34,6 +30,8 @@ export function duplex(g, points, id, radius = 0.027, closed = false) {
       m.position.copy(p);
       m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
     }
+    strands[0].push(p.clone().add(offset));
+    strands[1].push(p.sub(offset));
   }
   for (let s = 0; s < 2; s++)
     tube(
@@ -85,30 +83,31 @@ export function plastidNucleoid() {
   g.rotation.set(0.12, -0.2, 0.08);
   return g;
 }
-function subunit(g, p, scale, color, id, seed) {
-  const body = ball(g, p, scale, color, id);
-  const a = body.geometry.attributes.position;
-  for (let i = 0; i < a.count; i++) {
-    const r =
-      1 + 0.07 * Math.sin(a.getX(i) * 9 + seed) * Math.cos(a.getY(i) * 7);
-    a.setXYZ(i, a.getX(i) * r, a.getY(i) * r, a.getZ(i) * r);
-  }
+function subunit(g, p, scale, color, seed) {
+  const body = ball(g, p, scale, color, "rubisco");
+  // Trace the same distorted sphere for each ridge and its supporting subunit.
+  const deform = (v) =>
+    v.multiplyScalar(1 + 0.07 * Math.sin(v.x * 9 + seed) * Math.cos(v.y * 7));
+  const a = body.geometry.attributes.position,
+    point = V();
+  for (let i = 0; i < a.count; i++)
+    deform(point.fromBufferAttribute(a, i)).toArray(a.array, 3 * i);
   body.geometry.computeVertexNormals();
-  for (let j = 0; j < 4; j++)
+  for (const z of [0.12, 0.36, 0.6, 0.84]) {
+    const ring = Math.sqrt(1 - z * z);
     tube(
       g,
       Array.from({ length: 22 }, (_, i) => {
         const t = (i / 21) * Math.PI * 1.6 - 1.2;
-        return V(
-          p[0] + scale[0] * Math.sin(t) * 0.91,
-          p[1] + scale[1] * Math.cos(t) * 0.8,
-          p[2] + scale[2] * (0.6 + (j - 1.5) * 0.16),
-        );
+        return deform(V(ring * Math.sin(t), ring * Math.cos(t), z))
+          .multiply(body.scale)
+          .add(body.position);
       }),
       0.008,
       "#a5aa83",
-      id,
+      "rubisco",
     );
+  }
 }
 export function rubiscoAssembly() {
   const g = new T.Group();
@@ -120,7 +119,6 @@ export function rubiscoAssembly() {
         [Math.cos(a) * 0.37, side * 0.19, Math.sin(a) * 0.37],
         [0.26, 0.27, 0.24],
         side > 0 ? "#a2b18a" : "#8f9f7d",
-        "rubisco",
         k + side,
       );
       subunit(
@@ -128,7 +126,6 @@ export function rubiscoAssembly() {
         [Math.cos(a + 0.22) * 0.32, side * 0.52, Math.sin(a + 0.22) * 0.32],
         [0.155, 0.12, 0.145],
         "#c5b69c",
-        "rubisco",
         k,
       );
     }
@@ -153,12 +150,12 @@ export function stromaAssembly() {
   dna.position.set(-0.57, 0.02, 0.15);
   dna.scale.setScalar(0.65);
   g.add(dna);
-  for (const [p, s, a] of [
-    [[0.54, 0.27, 0.04], 0.55, 0.2],
-    [[0.51, -0.44, -0.12], 0.31, -0.4],
-    [[-0.42, -0.57, -0.24], 0.23, 0.6],
+  const enzyme = rubiscoAssembly();
+  for (const [r, p, s, a] of [
+    [enzyme, [0.54, 0.27, 0.04], 0.55, 0.2],
+    [enzyme.clone(), [0.51, -0.44, -0.12], 0.31, -0.4],
+    [enzyme.clone(), [-0.42, -0.57, -0.24], 0.23, 0.6],
   ]) {
-    const r = rubiscoAssembly();
     r.position.set(...p);
     r.scale.setScalar(s);
     r.rotation.z = a;

@@ -26,12 +26,6 @@ function randomSource(seed = 3481) {
 export function buildCell() {
   const rng = randomSource(),
     random = () => rng.random();
-  const randomUnit = () => {
-    const z = 2 * random() - 1,
-      a = random() * TAU,
-      r = Math.sqrt(1 - z * z);
-    return new THREE.Vector3(r * Math.cos(a), r * Math.sin(a), z);
-  };
   const simplex = new SimplexNoise(randomSource(75));
   const noise = (x, y, z) => simplex.noise3d(x, y, z);
   const cell = new THREE.Group(),
@@ -91,35 +85,6 @@ export function buildCell() {
     m.receiveShadow = shadows;
     parent.add(m);
     return m;
-  }
-  function ball(
-    parent,
-    radius,
-    position,
-    material,
-    scale = [1, 1, 1],
-    irregular = 0,
-  ) {
-    const geometry = new THREE.SphereGeometry(radius, 36, 26);
-    if (irregular)
-      deform(geometry, (p) =>
-        p.multiplyScalar(1 + noise(p.x * 13, p.y * 13, p.z * 13) * irregular),
-      );
-    const m = mesh(parent, geometry, material);
-    m.position.set(...position);
-    m.scale.set(...scale);
-    return m;
-  }
-  function deform(geometry, fn) {
-    const a = geometry.attributes.position,
-      p = new THREE.Vector3();
-    for (let i = 0; i < a.count; i++) {
-      p.fromBufferAttribute(a, i);
-      fn(p);
-      a.setXYZ(i, p.x, p.y, p.z);
-    }
-    geometry.computeVertexNormals();
-    return geometry;
   }
   function curve(points, radius, segments = 160, radial = 7) {
     return new THREE.TubeGeometry(
@@ -298,26 +263,29 @@ export function buildCell() {
   );
   beads(membrane, cutLipids, mat("#adc8ac", { roughness: 0.45 }), 1);
   tubes(membrane, tails, 0.008, mat("#72937a"), 2, 4);
+  // Center transmembrane domains between both leaflets. Start each glycan
+  // inside the bilayer so its stem emerges through the outer surface.
+  const midplane = 3.005;
   const proteinSamples = [];
   for (let i = 0; i < 85; i++) {
     const phi = random() * TAU,
       theta = 1.13 + random() * 1.55,
-      p = membranePoint(theta, phi, 3.04);
-    proteinSamples.push({ p: p.toArray(), scale: [0.043, 0.059, 0.042] });
+      p = membranePoint(theta, phi, midplane);
+    proteinSamples.push({ p: p.toArray(), scale: [0.053, 0.059, 0.053] });
   }
   beads(membrane, proteinSamples, mat("#82bdb0", { roughness: 0.36 }), 2);
   const glycans = [];
   for (let i = 0; i < 35; i++) {
     const phi = random() * TAU,
       theta = 1.15 + random() * 0.7;
-    const p = membranePoint(theta, phi, 3.06),
+    const p = membranePoint(theta, phi, midplane),
       normal = p.clone().normalize();
-    const points = [];
-    for (let j = 0; j < 5; j++)
+    const points = [p];
+    for (let j = 1; j < 5; j++)
       points.push(
         p
           .clone()
-          .addScaledVector(normal, j * 0.035)
+          .addScaledVector(normal, j * 0.048)
           .add(
             new THREE.Vector3(
               Math.sin(j * 2 + i) * 0.016,
@@ -502,78 +470,49 @@ export function buildCell() {
     });
   // Named anatomical subsets. They retain their original placements for contextual views.
   // Deep-level builders replace molecular assemblies with enlarged schematic models.
-  const parts = {};
-  const register = (id, objects) => {
-    parts[id] = objects;
+  const mc = membrane.children,
+    mm = mitochondria.children[0].children;
+  const parts = {
+    bilayer: [...mc.slice(0, 6), mc[8]],
+    membraneProteins: [mc[6]],
+    glycans: [mc[7]],
+    cytosol: cytoplasm.children,
   };
-  const nc = nucleus.children,
-    mc = membrane.children,
-    rc = rough.children,
-    gc = golgi.children;
-  register("bilayer", [...mc.slice(0, 6), mc[8]]);
-  register("membraneProteins", [mc[6]]);
-  register("glycans", [mc[7]]);
-  register("cytosol", cytoplasm.children);
-  for (const id of ["envelope", "nuclearPores", "chromatin", "nucleolus"])
-    register(
-      id,
-      nc.filter((o) => o.userData.hitId === id),
-    );
+  function register(children, ...ids) {
+    for (const id of ids)
+      parts[id] = children.filter((o) => o.userData.hitId === id);
+  }
   register(
-    "erCisternae",
-    rc.filter((o) => o.userData.hitId === "erCisternae"),
+    nucleus.children,
+    "envelope",
+    "nuclearPores",
+    "chromatin",
+    "nucleolus",
   );
-  register(
-    "boundRibosomes",
-    rc.filter((o) => o.userData.hitId === "boundRibosomes"),
+  register(rough.children, "erCisternae", "boundRibosomes");
+  parts.erTubules = smooth.children;
+  register(mm, "mitoOuter", "cristae", "atpSynthase", "matrix", "mitoDNA");
+  parts.mitoInner = mm.filter((o) =>
+    ["cristae", "atpSynthase"].includes(o.userData.hitId),
   );
-  register("erTubules", smooth.children);
-  const mm = mitochondria.children[0].children;
-  for (const id of ["mitoOuter", "cristae", "atpSynthase", "matrix", "mitoDNA"])
-    register(
-      id,
-      mm.filter((o) => o.userData.hitId === id),
-    );
-  register(
-    "mitoInner",
-    mm.filter((o) => ["cristae", "atpSynthase"].includes(o.userData.hitId)),
-  );
-  register(
-    "golgiCisternae",
-    gc[0].children.filter((o) => o.userData.hitId === "golgiCisternae"),
-  );
-  register(
-    "vesicles",
-    gc[0].children.filter((o) => o.userData.hitId === "vesicles"),
-  );
+  register(golgiModel.children, "golgiCisternae", "vesicles");
   for (const id of ["largeSubunit", "smallSubunit"]) {
     const items = [];
     ribosomes.traverse((o) => {
       if (o.isMesh && o.userData.hitId === id) items.push(o);
     });
-    register(id, items);
+    parts[id] = items;
   }
-  register("mrna", [ribosomes.children.at(-1)]);
-  for (const id of ["lysosomalMembrane", "hydrolases", "recycling"])
-    register(
-      id,
-      lysosomeModel.children.filter((o) => o.userData.hitId === id),
-    );
-  for (const id of ["peroxisomalMembrane", "oxidativeEnzymes"])
-    register(
-      id,
-      peroxisomeModel.children.filter((o) => o.userData.hitId === id),
-    );
-  for (const id of ["centrioles", "pcm"])
-    register(
-      id,
-      centroModel.children.filter((o) => o.userData.hitId === id),
-    );
-  for (const id of ["microtubules", "actin", "intermediate"])
-    register(
-      id,
-      network.children.filter((o) => o.userData.hitId === id),
-    );
+  parts.mrna = [ribosomes.children.at(-1)];
+  register(
+    lysosomeModel.children,
+    "lysosomalMembrane",
+    "hydrolases",
+    "recycling",
+  );
+  register(peroxisomeModel.children, "peroxisomalMembrane", "oxidativeEnzymes");
+  register(centroModel.children, "centrioles", "pcm");
+  register(network.children, "microtubules", "actin", "intermediate");
   full.forEach((o) => {
     o.userData.cap = true;
   });

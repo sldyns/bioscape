@@ -1,6 +1,5 @@
 import * as T from "three";
 import {
-  V,
   TAU,
   ball,
   tube,
@@ -89,14 +88,7 @@ function plantCell() {
   place(g, plantER(), "plantER", [-1.39, -0.04, 0.3], 0.27);
   // Reuse the exact geometry within this model; each copy keeps its own transform.
   const golgi = golgiAssembly();
-  place(
-    g,
-    golgi.clone(true),
-    "plantGolgi",
-    [-1.3, -0.67, 0.6],
-    0.22,
-    [0.1, 0, -0.3],
-  );
+  place(g, golgi, "plantGolgi", [-1.3, -0.67, 0.6], 0.22, [0.1, 0, -0.3]);
   const chloroplast = chloroplastAssembly();
   // Align the long axes along the curved periphery. All surface vertices stay
   // inside the plasma membrane and outside the tonoplast, including hidden caps.
@@ -105,7 +97,7 @@ function plantCell() {
     [1.54, -1.68, 0.18, -1.94],
     [-1.4, -1.83, 0.26, -0.75],
   ])
-    place(g, chloroplast.clone(true), "chloroplast", [x, y, z], 0.45, [
+    place(g, chloroplast.clone(), "chloroplast", [x, y, z], 0.45, [
       0.15,
       0.1,
       a,
@@ -125,7 +117,7 @@ function plantCell() {
       y = Math.sin(a) * 2.27;
     place(
       g,
-      ribo.clone(true),
+      ribo.clone(),
       "plantRibosome",
       [x, y, -0.23 + 0.18 * Math.sin(i * 1.71)],
       0.059,
@@ -148,7 +140,7 @@ function plantCell() {
   }
   place(
     g,
-    golgi.clone(true),
+    golgi.clone(),
     "plantGolgi",
     [0.69, -2.25, 0.29],
     0.13,
@@ -171,16 +163,13 @@ function plantCell() {
 }
 export function plantDetail(id) {
   if (id === "plant") return plantCell();
-  const wallDetail = plantWallDetail(id);
-  if (wallDetail) return wallDetail;
-  const compartment = plantCompartmentDetail(id);
-  if (compartment) return compartment;
-  const chloroplast = chloroplastDetail(id);
-  if (chloroplast) return chloroplast;
   if (id === "stroma") return stromaAssembly();
   if (id === "plastidDNA") return plastidNucleoid();
   if (id === "rubisco") return rubiscoAssembly();
-  const organelle = plantOrganelleDetail(id);
-  if (organelle) return organelle;
-  return null;
+  return (
+    plantWallDetail(id) ??
+    plantCompartmentDetail(id) ??
+    chloroplastDetail(id) ??
+    plantOrganelleDetail(id)
+  );
 }
