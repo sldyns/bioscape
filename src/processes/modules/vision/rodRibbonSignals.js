@@ -258,11 +258,11 @@ function receptorAndGo(k, mats) {
   return { frame, alpha, binding: lobes[0].binding, update };
 }
 const seeds = [
-  [-0.04, 0.06, 0.055],
-  [0.052, 0.11, 0.045],
-  [-0.063, 0.169, 0.012],
-  [0.005, 0.214, 0.054],
-  [0.07, 0.177, -0.025],
+  [-0.072, 0.06, 0],
+  [0.067, 0.11, 0],
+  [0.009, 0.169, 0.066],
+  [0.027, 0.214, -0.066],
+  [-0.052, 0.177, -0.048],
 ];
 function tokenGeometry() {
   // An asymmetric, compact ligand glyph. Ions use single spherical glyphs.
@@ -360,22 +360,24 @@ function movingVesicles(k, mats) {
   function trajectory(item, j, p, condition, delta) {
     const { e, i, shell } = item,
       id = 1 + i * TOKENS_PER_VESICLE + j;
-    const [x, z] = RELEASE[e.lane],
-      seed = seeds[j],
-      s = shell.position;
+    // Retain each marker's lateral offset through docking and pore exit.
+    const [dx, height, dz] = seeds[j];
     const d = delta - 0.016 - j * 0.004;
     if (d < 0) {
-      const u = ease(d, -0.015, 0);
+      const s = shell.position;
       place(
         id,
-        lerp(s.x + seed[0], x + 0.008 * (j - 2), u),
-        lerp(s.y + seed[1], ROD_Y + 0.095, u),
-        lerp(s.z + seed[2], z, u),
+        s.x + dx,
+        lerp(s.y + height, ROD_Y + 0.095, ease(d, -0.015, 0)),
+        s.z + dz,
         1,
         "vesicle",
       );
       return;
     }
+    const [cx, cz] = RELEASE[e.lane],
+      x = cx + dx,
+      z = cz + dz;
     if (d < 0.018) {
       const u = d / 0.018,
         y = lerp(ROD_Y + 0.095, ROD_Y - 0.125, u);
@@ -385,7 +387,7 @@ function movingVesicles(k, mats) {
           : y >= ROD_Y - HALF_MEMBRANE
             ? "pore"
             : "cleft";
-      place(id, x + 0.008 * (j - 2), y, z, 1, comp);
+      place(id, x, y, z, 1, comp);
       return;
     }
     const pocket =
@@ -415,9 +417,9 @@ function movingVesicles(k, mats) {
     const fade = 1 - ease(d, 0.08, 0.102);
     place(
       id,
-      lerp(x, x + 0.21 * Math.sin(i + 2 * j), u),
+      lerp(x, x + 2 * dx, u),
       lerp(ROD_Y - 0.125, -0.35 - 0.047 * j, u),
-      lerp(z, 0.72 + 0.07 * Math.cos(i + j), u),
+      lerp(z, 0.72 + dz, u),
       fade,
       fade > 0 ? "cleft" : "outside",
     );

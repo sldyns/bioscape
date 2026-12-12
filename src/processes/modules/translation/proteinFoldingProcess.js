@@ -385,11 +385,13 @@ function create({ rootId = "cell" } = {}) {
       lastFinish = finish;
       lastFold = fold;
     }
-    hsp.position.set(0, -0.75 * (1 - bind) - 1.0 * exchange, -0.08);
+    const exchangeMotion = Math.sin(exchange * Math.PI);
+    const clientBound = bind > 0.8 && exchange < 0.6;
+    hsp.position.set(0, -0.75 * (1 - bind) - exchange, -0.08);
     lid.rotation.z = 0.95 * (1 - bind) + 1.05 * exchange;
     phosphate[2].visible = p < 0.31 || exchange > 0.7;
     nucleotide.rotation.z = 0.1 * (1 - bind);
-    nucleotide.position.x = -0.44 - 0.75 * Math.sin(exchange * Math.PI);
+    nucleotide.position.x = -0.44 - 0.75 * exchangeMotion;
     jProtein.visible = p >= 0.13 && p < 0.48;
     jProtein.position.set(
       -1.1 - 0.8 * (1 - bind),
@@ -397,18 +399,14 @@ function create({ rootId = "cell" } = {}) {
       0.16,
     );
     nef.visible = !held && p >= 0.53 && p < 0.79;
-    nef.position.set(
-      -1.55 + 0.3 * Math.sin(exchange * Math.PI),
-      -1.5 - 0.8 * exchange,
-      0.23,
-    );
+    nef.position.set(-1.55 + 0.3 * exchangeMotion, -1.5 - 0.8 * exchange, 0.23);
     labels[1].active = p < 0.7 || held;
     labels[2].active = p < 0.72 || held;
     labels[4].active = jProtein.visible;
     labels[5].active = nef.visible;
     labels[6].active = fold > 0.8;
     labels[7].active = p < 0.5;
-    labels[8].active = bind > 0.8 && exchange < 0.6;
+    labels[8].active = clientBound;
     updateLabelAnchors();
     group.userData = {
       process: "proteinFolding",
@@ -416,8 +414,8 @@ function create({ rootId = "cell" } = {}) {
       compartment: "cytosol",
       condition: held ? "ADP-bound hold" : "complete nucleotide cycle",
       chainSynthesisDirection: "NtoC",
-      clientBound: bind > 0.8 && exchange < 0.6,
-      nucleotide: bind < 0.8 || exchange > 0.7 ? "ATP" : "ADP",
+      clientBound,
+      nucleotide: phosphate[2].visible ? "ATP" : "ADP",
       foldFraction: fold,
       illustrativeFold: true,
       structuralDetail:

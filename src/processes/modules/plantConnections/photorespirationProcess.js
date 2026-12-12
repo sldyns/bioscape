@@ -6,9 +6,7 @@ function create() {
   const k = sceneKit(),
     { group, material, mesh, ball, tube, segment, label } = k;
   const detail = anatomy(k);
-  const green = material("#749b77"),
-    rose = material("#b18d87"),
-    amber = material("#c6ad76");
+  const rose = material("#b18d87");
   const carbonMat = material("#8f6f59"),
     bondMat = material("#bcaa90"),
     phosphateMat = material("#b79d5e");
@@ -102,11 +100,7 @@ function create() {
     "glycerate-kinase-binding-cleft",
     2,
   );
-  const kinaseMaterials = [];
-  kinase.traverse((o) => {
-    if (o.material && !kinaseMaterials.includes(o.material))
-      kinaseMaterials.push(o.material);
-  });
+  const kinaseMaterials = new Set(kinase.children.map((o) => o.material));
   // Paired pores mark envelope transport without implying free permeation of the bilayers.
   for (const y of [0.14, 0.56])
     for (let i = 0; i < 5; i++) {
@@ -157,18 +151,19 @@ function create() {
       [0.32, -1.65, 0.45],
     ],
     [
+      // Stagger the two incoming glycine pairs before the carbon rearrangement.
       0.46,
-      [2.22, 0.77, 0.46],
-      [2.5, 0.77, 0.46],
-      [2.22, 0.31, 0.46],
-      [2.5, 0.31, 0.46],
+      [1.94, 0.59, 0.46],
+      [2.22, 0.59, 0.46],
+      [2.83, 0.24, 0.46],
+      [3.1, 0.36, 0.46],
     ],
     [
       0.59,
       [2.27, 0.35, 0.48],
       [2.55, 0.35, 0.48],
       [2.83, 0.35, 0.48],
-      [2.78, 1.15, 0.45],
+      [3.05, 1.1, 0.45],
     ],
     [
       0.69,
@@ -192,12 +187,11 @@ function create() {
       [3.87, 2.2, 0.45],
     ],
   ];
-  const a = new THREE.Vector3(),
-    d = new THREE.Vector3(),
+  const d = new THREE.Vector3(),
     axis = new THREE.Vector3(0, 1, 0);
   const setBond = (o, i, j) => {
-    a.copy(atoms[i].position);
-    d.copy(atoms[j].position).sub(a);
+    const a = atoms[i].position;
+    d.subVectors(atoms[j].position, a);
     o.position.copy(a).addScaledVector(d, 0.5);
     o.scale.set(0.038, d.length(), 0.038);
     o.quaternion.setFromUnitVectors(axis, d.normalize());
@@ -262,18 +256,14 @@ function create() {
       co2O[i].position.x += (i === 0 ? -1 : 1) * 0.22;
     }
     ammonia.visible = p >= 0.53;
-    ammonia.position.set(
-      2.74 - 0.8 * ease(p, 0.54, 0.7),
-      0.65 + 1.15 * ease(p, 0.54, 0.7),
-      0.58,
-    );
+    const release = ease(p, 0.54, 0.7);
+    ammonia.position.set(2.35 - 0.41 * release, 0.95 + 0.85 * release, 0.58);
     const transfer = functional ? ease(p, 0.85, 0.97) : 0;
     phosphate.position.set(
       -3.02 + 1.17 * transfer,
       1 + 0.03 * transfer,
       0.38 + 0.06 * transfer,
     );
-    kinase.scale.setScalar(0.42);
     kinaseMaterials.forEach((mat) =>
       mat.color.set(functional ? "#8c9d87" : "#afa9a1"),
     );

@@ -137,6 +137,11 @@ function create() {
   const glycanAnchors = glycans.map((_, i) =>
     lysosomalAnchor(0.25 + i * 0.083),
   );
+  const up = new THREE.Vector3(0, 1, 0);
+  const lysosomeProfile = (t) => [
+    2.02 - 0.92 * Math.cos(Math.PI * t),
+    0.92 * Math.sin(Math.PI * t),
+  ];
   function update(progress) {
     const p = clamp(progress),
       growth = ease(p, 0, 0.44),
@@ -177,39 +182,43 @@ function create() {
     });
     lysosome.mesh.visible = !fused;
     lysosome.mesh.position.set(0, 0, 0);
-    lysosome.set((t) => [
-      2.02 - 0.92 * Math.cos(Math.PI * t),
-      0.92 * Math.sin(Math.PI * t),
-    ]);
+    lysosome.set(lysosomeProfile);
     merged.mesh.visible = fused;
     const rounding = ease(p, 0.82, 0.96);
     const opening = ease(p, 0.65, 0.73);
-    merged.set((t) => {
-      const [x, r] = envelope(t, opening);
-      return [
-        x * (1 - rounding) + (0.48 - 2.05 * Math.cos(Math.PI * t)) * rounding,
-        r * (1 - rounding) + 1.54 * Math.sin(Math.PI * t) * rounding,
-      ];
-    });
+    // Attach the pump and glycans to the same evolving profile as the wall.
+    const mergedProfile = (t) => {
+      const point = envelope(t, opening);
+      point[0] =
+        point[0] * (1 - rounding) +
+        (0.48 - 2.05 * Math.cos(Math.PI * t)) * rounding;
+      point[1] =
+        point[1] * (1 - rounding) + 1.54 * Math.sin(Math.PI * t) * rounding;
+      return point;
+    };
+    merged.set(mergedProfile);
+    const profile = fused ? mergedProfile : lysosomeProfile;
     aggregate.position.set(center, 0, 0);
     aggregate.scale.setScalar(1 - 0.94 * breakdown);
     aggregate.visible = p < 0.995;
+    // Reveal the short chains as they separate from the shrinking aggregate.
+    const fragmentScale = ease(breakdown, 0.04, 0.8);
     for (let i = 0; i < fragments.length; i++) {
       const a = i * 2.39996,
         r = 0.24 + (i % 7) * 0.13;
-      fragments[i].visible = breakdown > 0.04;
+      fragments[i].visible = fragmentScale > 0;
       fragments[i].position.set(
         center + breakdown * (0.7 + r * Math.cos(a)),
         breakdown * r * Math.sin(a),
         -0.14 - 0.17 * Math.cos(i),
       );
-      fragments[i].scale.setScalar(0.65 + 0.35 * breakdown);
+      fragments[i].scale.setScalar(fragmentScale);
       fragments[i].rotation.set(i * 0.47, i * 0.38, breakdown + i * 0.31);
     }
+    const q = ease(p, 0.8, 0.9),
+      neckCentering = 1 - 0.86 * Math.sin(Math.PI * q);
     for (let i = 0; i < enzymes.length; i++) {
-      const a = i * 2.39996,
-        q = ease(p, 0.8, 0.9),
-        neckCentering = 1 - 0.86 * Math.sin(Math.PI * q);
+      const a = i * 2.39996;
       enzymes[i].position.set(
         (2.02 + 0.47 * Math.cos(a)) * (1 - q) +
           (center + 0.42 * Math.cos(a)) * q,
@@ -217,40 +226,17 @@ function create() {
         (-0.2 - 0.18 * Math.cos(i)) * neckCentering,
       );
     }
-    const pumpT = fused ? pumpAnchor : 0.76;
-    let anchorX, anchorR;
-    if (fused) {
-      const [x, r] = envelope(pumpT, opening);
-      anchorX =
-        x * (1 - rounding) +
-        (0.48 - 2.05 * Math.cos(Math.PI * pumpT)) * rounding;
-      anchorR =
-        r * (1 - rounding) + 1.54 * Math.sin(Math.PI * pumpT) * rounding;
-    } else {
-      anchorX = 2.02 - 0.92 * Math.cos(Math.PI * pumpT);
-      anchorR = 0.92 * Math.sin(Math.PI * pumpT);
-    }
+    const [anchorX, anchorR] = profile(fused ? pumpAnchor : 0.76);
     pump.position.set(anchorX, anchorR * 0.85, -anchorR * 0.527);
     pump.rotation.set(-0.56, 0, 0);
     for (let i = 0; i < glycans.length; i++) {
       const t = fused ? glycanAnchors[i] : 0.25 + i * 0.083,
         a = -1.6 + i * 0.49;
-      let x, r;
-      if (fused) {
-        const values = envelope(t, opening);
-        x =
-          values[0] * (1 - rounding) +
-          (0.48 - 2.05 * Math.cos(Math.PI * t)) * rounding;
-        r =
-          values[1] * (1 - rounding) + 1.54 * Math.sin(Math.PI * t) * rounding;
-      } else {
-        x = 2.02 - 0.92 * Math.cos(Math.PI * t);
-        r = 0.92 * Math.sin(Math.PI * t);
-      }
+      const [x, r] = profile(t);
       glycans[i].position.set(x, r * Math.sin(a), -r * Math.cos(a));
       glycans[i].quaternion.setFromUnitVectors(
-        new THREE.Vector3(0, 1, 0),
-        new THREE.Vector3(0, -Math.sin(a), Math.cos(a)),
+        up,
+        labelPoint.set(0, -Math.sin(a), Math.cos(a)),
       );
     }
     anchorVertex(0, outer.mesh.children[0], 64 * 65 + 32);

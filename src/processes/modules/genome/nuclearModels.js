@@ -172,48 +172,42 @@ export function createReplication({ rootId = "cell" } = {}) {
     }
     return out;
   }
+  // Segment starts and nucleotide centers are sampled in [-4, 4).
+  const fragmentAt = (x) => Math.floor((x + 4) / 1.6);
   function availability(x, strand) {
-    if (strand < 2) return 1;
-    if (strand === 2) return x < Math.min(4, fork - 1.2) ? 1 : 0;
-    const j = Math.min(4, Math.max(0, Math.floor((x + 4) / 1.6))),
+    if (strand < 2) return true;
+    if (strand === 2) return x < fork - 1.2;
+    const j = fragmentAt(x),
       right = -2.4 + j * 1.6,
       t = ease(progress, 0.24 + j * 0.12, 0.33 + j * 0.12);
-    if (x < right - 1.6 * t) return 0;
-    if (!ligaseActive || progress < 0.92) {
-      const q = (x + 4) % 1.6;
-      if (q < 0.043 || q > 1.557) return 0;
-    }
-    return 1;
+    if (x < right - 1.6 * t) return false;
+    if (ligaseActive && progress >= 0.92) return true;
+    const q = (x + 4) % 1.6;
+    return q >= 0.043 && q <= 1.557;
   }
   function isRNA(x) {
-    const j = Math.min(4, Math.max(0, Math.floor((x + 4) / 1.6))),
-      right = -2.4 + j * 1.6;
-    return x > right - 0.25 && progress < 0.91;
+    return progress < 0.91 && x > -2.4 + fragmentAt(x) * 1.6 - 0.25;
   }
   function paint(s, index, rnaOnly = false) {
+    // Share the exact joint sample of consecutive backbone segments.
+    point(-4, index, a);
     for (let i = 0; i < N; i++) {
       const x = -4 + i * STEP,
         visible =
           availability(x + STEP * 0.5, index) &&
-          (!rnaOnly || isRNA(x)) &&
-          !(index === 3 && !rnaOnly && isRNA(x));
-      point(x, index, a);
-      point(x + STEP, index, z);
+          (index !== 3 || rnaOnly === isRNA(x));
+      point(-4 + (i + 1) * STEP, index, z);
       k.segment(s.rail, i, a, z, visible ? (rnaOnly ? 0.042 : 0.037) : 0);
+      a.copy(z);
     }
     for (let i = 0; i < N / 3; i++) {
       const x = -4 + (i * 3 + 1.5) * STEP,
         visible =
-          availability(x, index) &&
-          (!rnaOnly || isRNA(x)) &&
-          !(index === 3 && !rnaOnly && isRNA(x));
+          availability(x, index) && (index !== 3 || rnaOnly === isRNA(x));
       point(x, index, a);
       k.bead(s.phosphates, i, a, visible ? (rnaOnly ? 0.064 : 0.054) : 0);
       const mate = index < 2 ? index + 2 : index - 2;
-      point(x, mate, other);
-      if (index < 2 && x > fork) {
-        point(x, 1 - index, other);
-      }
+      point(x, index < 2 && x > fork ? 1 - index : mate, other);
       const paired = index >= 2 || x > fork || availability(x, mate);
       mid.copy(a).lerp(other, paired ? 0.46 : 0.13);
       k.segment(s.bases, i, a, mid, visible ? 0.031 : 0, visible ? 0.072 : 0);
@@ -499,7 +493,7 @@ export function createRepair({ rootId = "cell" } = {}) {
       paintedProgress = p;
     }
     point(0, 0, a, p >= 0.48);
-    lesion.position.copy(a).add(new THREE.Vector3(0, 0.12, 0.1));
+    lesion.position.set(a.x, a.y + 0.12, a.z + 0.1);
     lesion.visible = p < 0.8;
     recognition.position.set(0, 0.54, -0.22);
     recognition.visible = p > 0.06 && p < 0.25;
@@ -509,7 +503,7 @@ export function createRepair({ rootId = "cell" } = {}) {
     rpa.visible = p > 0.28 && p < 0.82;
     cutters.forEach((m, i) => {
       point(i ? right : left, 0, a);
-      m.position.copy(a).add(new THREE.Vector3(0, 0.18, -0.13));
+      m.position.set(a.x, a.y + 0.18, a.z - 0.13);
       m.rotation.z = i ? -0.35 : 0.35;
       m.visible = p > 0.3 && p < 0.57;
     });

@@ -24,8 +24,7 @@ function randomSource(seed = 3481) {
 }
 
 export function buildCell() {
-  const rng = randomSource(),
-    random = () => rng.random();
+  const { random } = randomSource();
   const simplex = new SimplexNoise(randomSource(75));
   const noise = (x, y, z) => simplex.noise3d(x, y, z);
   const cell = new THREE.Group(),
@@ -86,19 +85,17 @@ export function buildCell() {
     parent.add(m);
     return m;
   }
-  function curve(points, radius, segments = 160, radial = 7) {
-    return new THREE.TubeGeometry(
-      new THREE.CatmullRomCurve3(
-        points.map((p) => (p.isVector3 ? p : new THREE.Vector3(...p))),
-      ),
-      segments,
-      radius,
-      radial,
-      false,
+  function tubes(parent, paths, radius, material, segments, radial) {
+    const pieces = paths.map(
+      (points) =>
+        new THREE.TubeGeometry(
+          new THREE.CatmullRomCurve3(points),
+          segments,
+          radius,
+          radial,
+          false,
+        ),
     );
-  }
-  function tubes(parent, paths, radius, material, segments = 90, radial = 7) {
-    const pieces = paths.map((path) => curve(path, radius, segments, radial));
     const joined = mergeGeometries(pieces);
     pieces.forEach((g) => g.dispose());
     return mesh(parent, joined, material);
@@ -117,16 +114,16 @@ export function buildCell() {
       material,
       samples.length,
     );
+    const tint = new THREE.Color();
     samples.forEach((s, i) => {
       temp.position.set(...s.p);
-      temp.scale.set(...(s.scale || [s.r, s.r, s.r]));
+      if (s.scale) temp.scale.set(...s.scale);
+      else temp.scale.setScalar(s.r);
       temp.rotation.set(random() * 3, random() * 3, random() * 3);
       temp.updateMatrix();
       m.setMatrixAt(i, temp.matrix);
-      const color = new THREE.Color(material.color).multiplyScalar(
-        0.78 + random() * 0.42,
-      );
-      m.setColorAt(i, color);
+      tint.copy(material.color).multiplyScalar(0.78 + random() * 0.42);
+      m.setColorAt(i, tint);
     });
     m.instanceMatrix.needsUpdate = true;
     m.castShadow = false;
@@ -134,22 +131,30 @@ export function buildCell() {
     parent.add(m);
     return m;
   }
-  function surface(fn, uCount = 96, vCount = 32) {
+  function surface(uCount, vCount, radius, cap = false) {
     const positions = [],
       uv = [],
       indices = [],
       colors = [];
-    for (let i = 0; i <= uCount; i++)
+    for (let i = 0; i <= uCount; i++) {
+      // All samples along a meridian meet the same cut edge.
+      const u = i / uCount,
+        phi = u * TAU,
+        edge = cut(phi),
+        start = cap ? 0 : edge,
+        sweep = cap ? edge : Math.PI - edge;
       for (let j = 0; j <= vCount; j++) {
-        const p = fn(i / uCount, j / vCount);
-        positions.push(...p);
-        uv.push(i / uCount, j / vCount);
+        const v = j / vCount,
+          { x, y, z } = membranePoint(start + v * sweep, phi, radius);
+        positions.push(x, y, z);
+        uv.push(u, v);
         const tone =
           0.84 +
-          0.1 * noise(p[0] * 18, p[1] * 18, p[2] * 18) +
-          0.08 * noise(p[0] * 45, p[1] * 45, p[2] * 45);
+          0.1 * noise(x * 18, y * 18, z * 18) +
+          0.08 * noise(x * 45, y * 45, z * 45);
         colors.push(tone, tone, tone);
       }
+    }
     for (let i = 0; i < uCount; i++)
       for (let j = 0; j < vCount; j++) {
         const a = i * (vCount + 1) + j,
@@ -190,30 +195,11 @@ export function buildCell() {
     metalness: 0.1,
     bumpScale: 0.055,
   });
-  for (const radius of [3.03, 2.98]) {
-    mesh(
-      membrane,
-      surface(
-        (u, v) =>
-          membranePoint(
-            cut(u * TAU) + v * (Math.PI - cut(u * TAU)),
-            u * TAU,
-            radius,
-          ).toArray(),
-        160,
-        90,
-      ),
-      membraneMat,
-      false,
-    );
-  }
+  for (const radius of [3.03, 2.98])
+    mesh(membrane, surface(160, 90, radius), membraneMat, false);
   const whole = mesh(
     membrane,
-    surface(
-      (u, v) => membranePoint(v * cut(u * TAU), u * TAU).toArray(),
-      128,
-      56,
-    ),
+    surface(128, 56, 3.03, true),
     mat("#9dc3a4", {
       transparent: true,
       opacity: 0.16,
@@ -316,28 +302,25 @@ export function buildCell() {
   const cytoplasm = group("cytoplasm", [0, 0, 0]);
   anchors.cytoplasm.set(2.05, 1.5, 0.6);
 
+  function collectCap(o) {
+    if (o.userData.cap) full.push(o);
+  }
   const nucleus = group("nucleus", [-0.45, 0.36, 0.5]);
   const nuclearModel = nucleusAssembly();
   for (const child of [...nuclearModel.children]) nucleus.add(child);
-  nucleus.traverse((o) => {
-    if (o.userData.cap) full.push(o);
-  });
+  nucleus.traverse(collectCap);
   anchors.nucleus.set(0.35, 0.5, 0.63);
 
   const rough = group("roughER", [-0.45, 0.36, 0.18]);
   const roughModel = mergeER(roughAssembly());
   for (const child of [...roughModel.children]) rough.add(child);
-  rough.traverse((o) => {
-    if (o.userData.cap) full.push(o);
-  });
+  rough.traverse(collectCap);
   anchors.roughER.set(-1.22, -0.58, 0.37);
   const smooth = group("smoothER", [-1.54, 1.45, -0.03]);
   const smoothModel = mergeER(smoothAssembly());
   smoothModel.scale.setScalar(0.43);
   smooth.add(smoothModel);
-  smooth.traverse((o) => {
-    if (o.userData.cap) full.push(o);
-  });
+  smooth.traverse(collectCap);
   anchors.smoothER.set(-0.12, 0.4, 0.16);
 
   const mitochondria = group("mitochondria", [0, 0, 0]);
@@ -348,9 +331,7 @@ export function buildCell() {
     g.rotation.set(-0.14, 0.18, angle);
     g.scale.setScalar(size);
     mitochondria.add(g);
-    g.traverse((o) => {
-      if (o.userData.cap) full.push(o);
-    });
+    g.traverse(collectCap);
   }
   makeMito([-1.86, -0.94, 0.7], 0.45, 1.02);
   makeMito([1.26, 1.65, 0.4], 0.6, 0.88);
@@ -361,15 +342,15 @@ export function buildCell() {
   const golgiModel = mergeER(golgiAssembly());
   golgiModel.scale.setScalar(0.45);
   golgi.add(golgiModel);
-  golgiModel.traverse((o) => {
-    if (o.userData.cap) full.push(o);
-  });
+  golgiModel.traverse(collectCap);
   anchors.golgi.set(0.12, 0.2, 0.34);
 
   const ribosomes = group("ribosomes", [-0.43, -1.73, 0.78]);
   const ribosomeTemplate = ribosomeBody({ detail: false }),
     polysome = [],
-    ribosomeMatrices = [];
+    ribosomeMatrices = [],
+    unit = new THREE.Object3D();
+  unit.scale.setScalar(0.055);
   for (let i = 0; i < 23; i++) {
     const a = (i / 22) * 7,
       p = [
@@ -377,15 +358,11 @@ export function buildCell() {
         Math.sin(a) * 0.19 + 0.06 * Math.cos(a * 3.7),
         (i / 22 - 0.5) * 0.23,
       ];
-    const unit = new THREE.Object3D();
-    unit.scale.setScalar(0.055);
     unit.position.set(...p);
     unit.rotation.set(0.08 * Math.sin(a), 0.1 * Math.cos(a), 0);
     unit.updateMatrix();
     ribosomeMatrices.push(unit.matrix.clone());
-    polysome.push(
-      new THREE.Vector3(0, 0.205, 0.4).applyMatrix4(unit.matrix).toArray(),
-    );
+    polysome.push(new THREE.Vector3(0, 0.205, 0.4).applyMatrix4(unit.matrix));
   }
   for (const source of ribosomeTemplate.children) {
     const instances = new THREE.InstancedMesh(
@@ -407,16 +384,12 @@ export function buildCell() {
     lysosomeModel = mergeER(lysosomeAssembly());
   lysosomeModel.scale.setScalar(0.28);
   lysosome.add(lysosomeModel);
-  lysosomeModel.traverse((o) => {
-    if (o.userData.cap) full.push(o);
-  });
+  lysosomeModel.traverse(collectCap);
   const peroxisome = group("peroxisome", [1.99, 0.87, 0.64]),
     peroxisomeModel = mergeER(peroxisomeAssembly());
   peroxisomeModel.scale.setScalar(0.215);
   peroxisome.add(peroxisomeModel);
-  peroxisomeModel.traverse((o) => {
-    if (o.userData.cap) full.push(o);
-  });
+  peroxisomeModel.traverse(collectCap);
 
   const centro = group("centrosome", [0.12, -0.98, 1.08]),
     centroModel = mergeER(centrosomeAssembly());

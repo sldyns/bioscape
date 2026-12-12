@@ -454,12 +454,13 @@ export function surfacePores(k, source, rows = 40, columns = 48) {
   }
   return { update };
 }
-export function wallAnatomy(k, shell, spore = false) {
-  shell.geometry = cutSphere();
-  shell.material = k.material(spore ? "#aa856a" : "#c9b998", {
+export function wallAnatomy(k, position, radii, spore = false) {
+  const material = k.material(spore ? "#aa856a" : "#c9b998", {
     side: THREE.DoubleSide,
     roughness: 0.8,
   });
+  const shell = k.mesh(cutSphere(), material, position);
+  shell.scale.set(...radii);
   const layers = spore
     ? [
         [0.965, "#d3bea0"],
@@ -504,4 +505,5 @@ export function wallAnatomy(k, shell, spore = false) {
     });
     k.tube(pts, 0.009, fiberMat, shell, 40);
   }
+  return shell;
 }

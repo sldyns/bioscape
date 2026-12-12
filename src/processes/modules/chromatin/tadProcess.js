@@ -1,5 +1,5 @@
 import { THREE, sceneKit, clamp, ease, bilingual as B } from "../../kit.js";
-import { dynamicTube, moveSegment, rightHandedDuplex } from "./geometry.js";
+import { strandTube, moveSegment } from "./geometry.js";
 import { duplexDetails, alphaHelix, foldDomain } from "./structure.js";
 
 function create() {
@@ -10,8 +10,9 @@ function create() {
     cohesinMat = k.material("#ba9476");
   const locusMat = k.material("#bb9e68"),
     contactMat = k.material("#c0af94", { transparent: true, opacity: 0.65 });
-  const fiber = dynamicTube(group, fiberMat, 500, 0.025);
-  const fiberPartner = dynamicTube(group, k.material("#b3c2c8"), 500, 0.025);
+  const steps = 500;
+  const fiber = strandTube(group, fiberMat, steps, 0.025);
+  const fiberPartner = strandTube(group, k.material("#b3c2c8"), steps, 0.025);
   const nucleotideDetail = duplexDetails(k, group, 150, 0.025);
   const cohesin = new THREE.Group();
   group.add(cohesin);
@@ -152,10 +153,11 @@ function create() {
   // the genomic length assigned to the loop. The straight arms shorten by
   // exactly the material admitted through the two cohesin contact points.
   const contourLength = 12,
-    halfMouth = 0.15;
+    halfMouth = 0.15,
+    shoulder = 0.075;
   let loopRadius = 0.15,
-    loopAngle = Math.PI,
-    mouthAngle = Math.PI / 2;
+    halfTurn,
+    height;
   function updateLoop() {
     const length = contourLength * (right - left);
     let lo = halfMouth,
@@ -167,27 +169,55 @@ function create() {
       else hi = r;
     }
     loopRadius = (lo + hi) / 2;
-    mouthAngle = Math.asin(halfMouth / loopRadius);
-    loopAngle = 2 * Math.PI - 2 * mouthAngle;
+    halfTurn = Math.PI - Math.asin(halfMouth / loopRadius);
+    height = Math.sqrt(loopRadius * loopRadius - halfMouth * halfMouth);
   }
+  // The arms join the loop tangentially. Two shoulder arcs take exactly
+  // the length removed from the large arc: 2*a*theta + 2*(R-a)*theta.
+  // The aperture, loop apex and genomic coordinates remain fixed.
   const sample = (s, out) => {
-    if (s < left)
-      return out.set(-halfMouth - contourLength * (left - s), -0.9, 0);
-    if (s > right)
-      return out.set(halfMouth + contourLength * (s - right), -0.9, 0);
-    const t = (s - left) / (right - left);
-    const angle = -Math.PI / 2 - mouthAngle - loopAngle * t;
-    return out.set(
-      loopRadius * Math.cos(angle),
-      -0.9 +
-        Math.sqrt(loopRadius * loopRadius - halfMouth * halfMouth) +
-        loopRadius * Math.sin(angle),
-      0,
-    );
+    const sign = s < (left + right) / 2 ? -1 : 1;
+    const distance = (sign < 0 ? s - left : right - s) * contourLength;
+    const turn = shoulder * halfTurn;
+    const r = loopRadius - shoulder;
+    const angle =
+      distance < 0
+        ? 0
+        : distance < turn
+          ? distance / shoulder
+          : halfTurn - (distance - turn) / r;
+    const sin = Math.sin(angle),
+      cos = Math.cos(angle);
+    const x =
+      distance < turn
+        ? halfMouth - Math.min(0, distance) - shoulder * sin
+        : r * sin;
+    const y =
+      distance < turn ? shoulder * (1 - cos) : shoulder + height + r * cos;
+    return out.set(sign * x, -0.9 + y, 0);
   };
-  updateLoop();
-  const duplex = rightHandedDuplex(sample, 0.06, 220);
-  const { sampleA, sampleB } = duplex;
+  // At the changes of curvature use the bisector of the two displayed
+  // chords. The in-plane normal is (ty, -tx, 0), the binormal always -Z.
+  const before = new THREE.Vector3(),
+    after = new THREE.Vector3();
+  function rail(s, out, side) {
+    sample(s, out);
+    sample(s - 1 / steps, before)
+      .sub(out)
+      .normalize();
+    sample(s + 1 / steps, after)
+      .sub(out)
+      .normalize()
+      .sub(before)
+      .normalize();
+    const offset = side * 0.06 * Math.cos(s * 220);
+    out.x += offset * after.y;
+    out.y -= offset * after.x;
+    out.z = -side * 0.06 * Math.sin(s * 220);
+    return out;
+  }
+  const sampleA = (s, out) => rail(s, out, 1);
+  const sampleB = (s, out) => rail(s, out, -1);
   fiber.mesh.name = "TAD-DNA-A";
   fiberPartner.mesh.name = "TAD-DNA-B";
   const a = new THREE.Vector3(),
@@ -239,7 +269,6 @@ function create() {
     // These material coordinates fully determine the loop, in every condition.
     if (left !== geometryLeft || right !== geometryRight) {
       updateLoop();
-      duplex.update();
       fiber.update(sampleA);
       fiberPartner.update(sampleB);
       nucleotideDetail.update(sampleA, sampleB);

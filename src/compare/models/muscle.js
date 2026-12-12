@@ -420,18 +420,10 @@ function stripedRod(length, repeats, r, y = 0, z = 0, radial = 6) {
       const geo = new T.CylinderGeometry(r, r, span, radial, 1, true)
         .rotateZ(Math.PI / 2)
         .translate(x, y, z);
-      const col = new T.Color(c);
-      geo.setAttribute(
-        "color",
-        new T.Float32BufferAttribute(
-          Array.from({ length: geo.attributes.position.count }, () => [
-            col.r,
-            col.g,
-            col.b,
-          ]).flat(),
-          3,
-        ),
-      );
+      const col = new T.Color(c),
+        rgb = new Float32Array(geo.attributes.position.count * 3);
+      for (let j = 0; j < rgb.length; j += 3) col.toArray(rgb, j);
+      geo.setAttribute("color", new T.BufferAttribute(rgb, 3));
       geos.push(geo);
     }
   const geo = mergeGeometries(geos);
@@ -539,25 +531,25 @@ function sarcomere(id = ids.sarcomere) {
     g,
     "I 带 · 只有细肌丝",
     "I band · thin filaments only",
-    [-2.05, 0.57, 0.35],
+    [-2.08, 0.48, 0.36],
   );
   mark(
     g,
     "A 带 · 粗肌丝全长",
     "A band · full thick-filament length",
-    [-1.2, -0.52, 0.35],
+    [-1.2, -0.28, 0.37],
   );
   mark(
     g,
     "H 区 · 无细肌丝重叠",
     "H zone · no thin-filament overlap",
-    [0, 0.43, 0.03],
+    [0.21, 0.43, 0.06],
   );
   mark(
     g,
     "M 线 · 粗肌丝连接",
     "M line · thick-filament crosslinks",
-    [0, 0, 0.2],
+    [0, 0.09, 0.21],
   );
   mark(g, "肌联蛋白 · 弹性连接", "Titin · elastic linkage", [1.95, 0, 0]);
   g.userData.biology = {
@@ -686,10 +678,12 @@ function nuclearDetail() {
     pores = [],
     frontPores = [];
   for (let i = 0; i < 9; i++) {
-    const x = -1.58 + i * 0.395;
-    const pts = Array.from({ length: 49 }, (_, j) => {
+    // The middle loop curves around the nucleolus, leaving room on either side.
+    const x = i === 2 ? -0.97 : i === 4 ? 0.08 : -1.58 + i * 0.395;
+    const pts = Array.from({ length: 48 }, (_, j) => {
       const a = (j * TAU) / 48;
       const px = x + 0.27 * Math.cos(2 * a + i * 0.43);
+      if (i === 3) return [px, 0.32 * Math.sin(a), 0.05 + 0.32 * Math.cos(a)];
       const limit = Math.sqrt(Math.max(0.1, 1 - (px / 2.0) ** 2));
       return [
         px,
@@ -713,15 +707,14 @@ function nuclearDetail() {
   batch(g, pores, "#ded0e0", id);
   batch(g, frontPores, "#ded0e0", id, { cap: true });
   add(g, ball([-0.45, 0, 0.05], [0.27, 0.24, 0.23], 28), "#ad809b", id);
+  mark(g, "双层核被膜", "Double nuclear envelope", [0.9, 0.55, 0], ["section"]);
   mark(
     g,
-    "双层核被膜",
-    "Double nuclear envelope",
-    [0.9, 0.5, 0.26],
-    ["section"],
+    "核孔复合体 · 示意",
+    "Nuclear pores · schematic",
+    apertures[38].center.toArray(),
   );
-  mark(g, "核孔复合体 · 示意", "Nuclear pores · schematic", [1.45, 0.34, 0.32]);
-  mark(g, "染色质", "Chromatin", [-1.2, 0.22, 0.14], ["section"]);
+  mark(g, "染色质", "Chromatin", [-1.12, 0.17, 0.1], ["section"]);
   mark(g, "核仁", "Nucleolus", [-0.45, 0, 0.28], ["section"]);
   return g;
 }
@@ -733,10 +726,19 @@ function membraneDetail() {
     tails = [];
   // Curved bilayer patch: radial thickness is magnified; no cell wall implied.
   const pos = (x, a, r) => [x, r * Math.cos(a), r * Math.sin(a)];
+  const sites = [
+    [-1.7, 0.45],
+    [-0.8, 1.45],
+    [0.2, 0.75],
+    [1.4, 1.65],
+  ];
   for (let i = 0; i < 38; i++)
     for (let j = 0; j < 18; j++) {
       const x = -2.2 + i * 0.12,
         a = 0.15 + j * 0.11;
+      // Reserve both leaflets at the positions occupied by membrane proteins.
+      if (sites.some(([u, t]) => Math.hypot(x - u, (a - t) * 0.97) < 0.15))
+        continue;
       for (const r of [0.9, 1.04]) {
         heads.push(ball(pos(x, a, r), [0.058, 0.052, 0.052], 10));
         const inward = r === 1.04 ? -0.072 : 0.072;
@@ -744,7 +746,7 @@ function membraneDetail() {
           tails.push(
             rod(
               pos(x + dx, a, r + inward * 0.25),
-              pos(x + dx + 0.013, a + 0.01, r + inward),
+              pos(x + dx + 0.013, a + inward * 0.16, r + inward),
               0.009,
               6,
             ),
@@ -753,30 +755,23 @@ function membraneDetail() {
     }
   batch(g, heads, C.membrane, id);
   batch(g, tails, "#d8b8a1", id);
-  const proteins = [];
-  for (const [x, a] of [
-    [-1.7, 0.45],
-    [-0.8, 1.45],
-    [0.2, 0.75],
-    [1.4, 1.65],
-  ]) {
-    const p = pos(x, a, 0.97);
-    proteins.push(ball(p, [0.1, 0.11, 0.11], 18));
-  }
+  const proteins = sites.map(([x, a]) =>
+    ball(pos(x, a, 0.97), [0.1, 0.11, 0.11], 18),
+  );
   batch(g, proteins, "#9d85a6", id);
   mark(
     g,
     "胞外侧亲水头部",
     "Extracellular polar headgroups",
-    [-1.65, 0.91, 0.41],
+    [-1.84, 1.05, 0.28],
   );
   mark(
     g,
     "疏水核心 · 厚度放大",
     "Hydrophobic core · thickness enlarged",
-    [2.22, 0.6, 0.72],
+    [2.23, 0.57, 0.73],
   );
-  mark(g, "膜蛋白 · 示意", "Membrane proteins · schematic", [0.2, 0.74, 0.67]);
+  mark(g, "膜蛋白 · 示意", "Membrane proteins · schematic", [0.2, 0.79, 0.73]);
   return g;
 }
 
@@ -865,13 +860,13 @@ function triadDetail() {
     g,
     "连接间隙 · 释放通道示意",
     "Junctional gap · release channels",
-    [0.23, 0.12, 0.06],
+    [0.23, 0.08, 0.06],
   );
   mark(
     g,
     "人工截口 · 腔不相通",
     "Cropped openings · separate lumina",
-    [0.52, 1.75, 0],
+    [0.74, 1.75, 0],
     ["section"],
   );
   g.rotation.z = Math.PI / 2;
@@ -996,7 +991,7 @@ function srDetail() {
     g,
     "终池 · 接近 A/I 交界",
     "Terminal cisternae · near A/I boundaries",
-    [1.48, 0, 0.62],
+    [1.51, 0, 0.67],
   );
   return g;
 }
@@ -1004,10 +999,12 @@ function srDetail() {
 function myofibrilDetail() {
   const g = new T.Group(),
     id = ids.fibril;
+  const cropFaces = [],
+    face = fibrilCropFace(0.48, 32, 10);
   for (const [y, z] of [
     [-0.62, -0.36],
     [0.62, -0.36],
-  ])
+  ]) {
     add(
       g,
       stripedRod(5.2, 3, 0.48, y, z, 32),
@@ -1016,14 +1013,9 @@ function myofibrilDetail() {
       {},
       { vertexColors: true },
     );
-  const cropFaces = [],
-    face = fibrilCropFace(0.48, 32, 10);
-  for (const [y, z] of [
-    [-0.62, -0.36],
-    [0.62, -0.36],
-  ])
     for (const x of [-2.6, 2.6])
       cropFaces.push(face.clone().translate(x, y, z));
+  }
   cropFaces.push(face.translate(-2.6, 0, 0.53));
   batch(
     g,
@@ -1049,7 +1041,7 @@ function myofibrilDetail() {
     g,
     "邻接肌原纤维 · Z 盘对齐",
     "Adjacent myofibrils · aligned Z discs",
-    [-0.87, 0.8, -0.2],
+    [-0.87, 0.98, -0.05],
   );
   mark(g, "肌丝级局部展示", "Local filament-level exposure", [1.2, 0, 0.9]);
   mark(

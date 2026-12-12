@@ -1,7 +1,6 @@
 import * as T from "three";
-import { V, TAU, ball, tube, setHit } from "./specimenGeometry";
+import { V, TAU, ball, tube, setHit, addMesh } from "./specimenGeometry";
 import { implicitMembrane, splitSection } from "./implicitMembrane";
-import { addMesh } from "./specimenGeometry";
 import { nucleusAssembly } from "./nucleusAssembly";
 import { rawMitochondrion } from "./mitochondriaDetails";
 import { ribosomeBody } from "./ribosomeDetails";
@@ -101,24 +100,28 @@ export function plantER({ ribosomes = true } = {}) {
         "plantCisternae",
       ).userData.cap = Boolean(cap);
   if (ribosomes) {
-    const template = ribosomeBody({ detail: false });
+    const template = setHit(ribosomeBody({ detail: false }), "plantRibosome");
     for (let i = 0; i < 22; i++) {
-      const a = i * 2.3999,
+      // Offset the spiral from the junction on the cisterna's right edge.
+      const a = i * 2.3999 + 0.5,
         r = Math.sqrt((i + 0.5) / 22),
         x = -0.72 + Math.cos(a) * 0.52 * r,
         y = Math.sin(a) * 0.55 * r,
-        z = 0.082 * Math.sqrt(Math.max(0.1, 1 - r * r * 0.75));
-      const rbo = setHit(template.clone(true), "plantRibosome");
-      rbo.position.set(x, y, z + 0.035);
+        z = 0.08 * Math.sqrt(1 - ((x + 0.72) / 0.63) ** 2 - (y / 0.68) ** 2);
+      const rbo = template.clone();
+      rbo.position.set(x, y, z + 0.038);
       rbo.scale.setScalar(0.042);
-      rbo.rotation.set(0.1, i * 0.6, 0);
+      // Keep the large subunit against the cisterna as the azimuth changes.
+      rbo.rotation.set(1.22, 0, a, "ZXY");
       g.add(rbo);
     }
   }
-  g.userData.partAnchors = {
-    plantCisternae: [0.75, 0.08, 0.06],
-    plantRibosome: [-0.75, 0.32, 0.11],
-  };
+  g.userData.partAnchors = ribosomes
+    ? {
+        plantCisternae: [0.78, 0.09, 0.012],
+        plantRibosome: [-0.77, 0.37, 0.09],
+      }
+    : {};
   g.userData.landmarks = [
     {
       zh: "相通的膜囊与管网",
@@ -202,23 +205,14 @@ export function plantOrganelleDetail(id) {
   if (id === "plantMitochondria") return plantMitochondrion();
   if (id === "plantMatrix") return plantMatrix();
   if (id === "plantER") return plantER();
-  if (id === "plantCisternae") {
-    const g = plantER({ ribosomes: false }),
-      landmarks = g.userData.landmarks;
-    setHit(g, id);
-    g.userData.landmarks = landmarks;
-    return g;
-  }
+  if (id === "plantCisternae") return plantER({ ribosomes: false });
   if (id === "plantGolgi") {
     const g = golgiAssembly();
-    g.userData.landmarks = [
-      ...(g.userData.landmarks || []),
-      {
-        zh: "植物细胞中的一个高尔基堆叠",
-        en: "One Golgi stack in a plant cell",
-        position: [0, 0.45, 0.25],
-      },
-    ];
+    g.userData.landmarks.push({
+      zh: "植物细胞中的一个高尔基堆叠",
+      en: "One Golgi stack in a plant cell",
+      position: [0.03, 0.36, 0.03],
+    });
     return g;
   }
   return null;

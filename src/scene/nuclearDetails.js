@@ -1,5 +1,4 @@
 import * as THREE from "three";
-const TAU = Math.PI * 2;
 function add(g, geo, color, id) {
   const m = new THREE.Mesh(
     geo,
@@ -14,60 +13,54 @@ function add(g, geo, color, id) {
   g.add(m);
   return m;
 }
+const inner = "innerNuclear",
+  outer = "outerNuclear";
 const pores = [
   [-0.68, 0.12],
   [0.65, -0.13],
 ];
-function sheet(g, y, id, color) {
+function sheet() {
   const shape = new THREE.Shape();
   shape.moveTo(-1.5, -0.83);
-  shape.lineTo(1.5, -0.83);
-  shape.quadraticCurveTo(1.63, -0.83, 1.63, -0.7);
-  shape.lineTo(1.63, 0.7);
-  shape.quadraticCurveTo(1.63, 0.83, 1.5, 0.83);
-  shape.lineTo(-1.5, 0.83);
-  shape.quadraticCurveTo(-1.63, 0.83, -1.63, 0.7);
-  shape.lineTo(-1.63, -0.7);
-  shape.quadraticCurveTo(-1.63, -0.83, -1.5, -0.83);
+  for (const sign of [1, -1]) {
+    shape.lineTo(sign * 1.5, -sign * 0.83);
+    shape.quadraticCurveTo(sign * 1.63, -sign * 0.83, sign * 1.63, -sign * 0.7);
+    shape.lineTo(sign * 1.63, sign * 0.7);
+    shape.quadraticCurveTo(sign * 1.63, sign * 0.83, sign * 1.5, sign * 0.83);
+  }
   for (const [x, z] of pores) {
     const h = new THREE.Path();
-    h.absarc(x, z, 0.215, 0, TAU, true);
+    h.absarc(x, z, 0.215, 0, 2 * Math.PI, true);
     shape.holes.push(h);
   }
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: 0.045,
-    bevelEnabled: true,
     bevelSize: 0.01,
     bevelThickness: 0.008,
     bevelSegments: 2,
     curveSegments: 48,
   });
-  geo.rotateX(Math.PI / 2);
-  geo.translate(0, y, 0);
-  add(g, geo, color, id);
+  return geo.rotateX(Math.PI / 2);
 }
 export function nuclearDetail(id) {
-  if (!["envelope", "outerNuclear", "innerNuclear"].includes(id)) return null;
-  const g = new THREE.Group();
-  if (id !== "innerNuclear") {
-    sheet(g, 0.19, "outerNuclear", "#aa91bc");
+  if (!["envelope", outer, inner].includes(id)) return null;
+  const g = new THREE.Group(),
+    membrane = sheet();
+  if (id !== inner) {
+    add(g, membrane, "#aa91bc", outer).position.y = 0.19;
     // Ribosomes face the cytoplasm; pores are actual openings in both membranes.
+    const ribosome = new THREE.SphereGeometry(0.045, 18, 12);
     for (let i = 0; i < 24; i++) {
       const x = -1.38 + (i % 8) * 0.39,
         z = -0.57 + Math.floor(i / 8) * 0.53;
       if (pores.some(([a, b]) => Math.hypot(x - a, z - b) < 0.34)) continue;
-      const m = add(
-        g,
-        new THREE.SphereGeometry(0.045, 18, 12),
-        "#c6b58f",
-        "outerNuclear",
-      );
+      const m = add(g, ribosome, "#c6b58f", outer);
       m.position.set(x, 0.226, z);
       m.scale.set(1, 0.7, 0.85);
     }
   }
-  if (id !== "outerNuclear") {
-    sheet(g, -0.19, "innerNuclear", "#c8b3d7");
+  if (id !== outer) {
+    add(g, membrane, "#c8b3d7", inner).position.y = -0.19;
     // Lamina is a supporting mesh on the nucleoplasmic surface, interrupted at pores.
     function strand(fixed, half, vertical) {
       const point = (t) =>
@@ -81,7 +74,7 @@ export function nuclearDetail(id) {
           g,
           new THREE.TubeGeometry(path, 1, 0.009, 8),
           vertical ? "#a394b9" : "#b09dc2",
-          "innerNuclear",
+          inner,
         );
       }
       // Cut each straight run at the exact circle intersections.
@@ -98,30 +91,29 @@ export function nuclearDetail(id) {
     for (let i = -7; i <= 7; i++) strand(i * 0.2, 0.73, true);
     for (let j = -3; j <= 3; j++) strand(j * 0.21, 1.5, false);
   }
-  if (id === "envelope")
-    for (const [x, z] of pores) {
-      // Curved annular wall joins outer and inner membranes at the pore rim.
-      const pts = [];
-      for (let i = 0; i <= 32; i++) {
-        const a = (i / 32) * Math.PI;
-        pts.push(
-          new THREE.Vector2(0.215 - 0.045 * Math.sin(a), 0.19 * Math.cos(a)),
-        );
-      }
-      const geo = new THREE.LatheGeometry(pts, 64);
-      const m = add(g, geo, "#b49bc7", "outerNuclear");
-      m.position.set(x, -0.045 / 2, z);
+  if (id === "envelope") {
+    // Curved annular wall joins outer and inner membranes at the pore rim.
+    const pts = [];
+    for (let i = 0; i <= 32; i++) {
+      const a = (i / 32) * Math.PI;
+      pts.push(
+        new THREE.Vector2(0.215 - 0.045 * Math.sin(a), 0.19 * Math.cos(a)),
+      );
     }
-  g.rotation.set(id === "innerNuclear" ? -0.7 : 0.43, -0.24, -0.055);
+    const geo = new THREE.LatheGeometry(pts, 64);
+    for (const [x, z] of pores)
+      add(g, geo, "#b49bc7", outer).position.set(x, -0.045 / 2, z);
+  }
+  g.rotation.set(id === inner ? -0.7 : 0.43, -0.24, -0.055);
   g.userData.landmarks = [
-    id === "innerNuclear"
+    id === inner
       ? {
           zh: "核周隙侧",
           en: "Perinuclear-space side",
           position: [-1.3, -0.1, 0],
         }
       : { zh: "细胞质侧", en: "Cytoplasmic side", position: [-1.3, 0.42, 0] },
-    id === "outerNuclear"
+    id === outer
       ? {
           zh: "核周隙侧",
           en: "Perinuclear-space side",
@@ -131,7 +123,7 @@ export function nuclearDetail(id) {
     ...(id === "envelope"
       ? [{ zh: "核周隙", en: "Perinuclear space", position: [1.5, 0, 0.72] }]
       : []),
-    ...(id === "innerNuclear"
+    ...(id === inner
       ? [
           {
             zh: "核纤层（示意）",

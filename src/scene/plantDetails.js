@@ -150,13 +150,13 @@ function plantCell() {
     cellWall: [-1.9, 2, 0.3],
     plantMembrane: [1.96, 0.55, 0.9],
     vacuole: [0.35, -0.1, 0.8],
-    chloroplast: [1.48, 1.71, 0.5],
-    plantNucleus: [-1.2, 0.85, 0.8],
+    chloroplast: [1.43, 1.7, 0.35],
+    plantNucleus: [-1.23, 0.88, 0.56],
     plantER: [-1.45, -0.08, 0.4],
     plantGolgi: [-1.3, -0.6, 0.7],
     plantMitochondria: [-0.29, 2.24, 0.4],
-    plantRibosome: [1.8, 0.1, 0.65],
-    plantCytoplasm: [-0.5, -2.24, 0],
+    plantRibosome: [1.82, 0.01, -0.2],
+    plantCytoplasm: [-0.537, -2.136, -0.258],
   };
   g.rotation.set(0.04, -0.17, -0.015);
   return g;

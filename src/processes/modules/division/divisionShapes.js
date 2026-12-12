@@ -43,8 +43,6 @@ export function divisionKit() {
   const membrane = k.material("#b8d0c6", { side: THREE.DoubleSide });
   const outline = k.material("#87a99b");
   const nucleus = k.material("#c0b4cb", { side: THREE.DoubleSide });
-  const darkChromatin = k.material("#4f6875");
-  const chromatinHighlight = k.material("#d1cec5");
   const innerPlate = k.material("#836e91");
   const materials = new Set([
     green,
@@ -54,8 +52,6 @@ export function divisionKit() {
     membrane,
     outline,
     nucleus,
-    darkChromatin,
-    chromatinHighlight,
     innerPlate,
   ]);
   const unitY = new THREE.Vector3(0, 1, 0),
@@ -249,37 +245,31 @@ export function divisionKit() {
           );
         }
       }
+      // Longitudinal before circumferential keeps the exterior facing out.
       for (let j = 0; j < rings; j++)
         for (let a = 0; a < radial; a++) {
           const n = j * (radial + 1) + a;
           indices.push(
             n,
-            n + 1,
             n + radial + 1,
             n + 1,
+            n + 1,
+            n + radial + 1,
             n + radial + 2,
-            n + radial + 1,
           );
         }
       const capIndex = positions.length / 3;
       positions.push(axis(from), from, 0, axis(to), to, 0);
       for (let a = 0; a < radial; a++) {
-        indices.push(capIndex, a + 1, a);
+        indices.push(capIndex, a, a + 1);
         const n = rings * (radial + 1) + a;
-        indices.push(capIndex + 1, n, n + 1);
+        indices.push(capIndex + 1, n + 1, n);
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute(
         "position",
         new THREE.Float32BufferAttribute(positions, 3),
       );
-      // Circumferential then longitudinal order points inward for this axis.
-      // Reverse every triangle so FrontSide renders the condensed exterior.
-      for (let i = 0; i < indices.length; i += 3) {
-        const b = indices[i + 1];
-        indices[i + 1] = indices[i + 2];
-        indices[i + 2] = b;
-      }
       g.setIndex(indices);
       g.computeVertexNormals();
       const solid = mesh(g, mat, target);
@@ -429,8 +419,13 @@ export function divisionKit() {
     }
     finish(rods);
     function orientKinetochore(direction, unattached = false) {
-      kinetochore.position.set(direction * 0.09, 0, 0.04);
-      kinetochore.rotation.y = direction < 0 ? Math.PI : 0;
+      // Follow the rear of the centromere when switching sides.
+      kinetochore.position.set(
+        direction * 0.09,
+        0,
+        0.04 - 0.09 * (1 - direction * direction),
+      );
+      kinetochore.rotation.y = (1 - direction) * (Math.PI / 2);
       outer.material = unattached ? purple : gold;
     }
     // The outer plate is rigid. Anchor to its actual pole-facing surface vertex
@@ -585,6 +580,7 @@ export function divisionKit() {
       );
     }
     function setDistalMaterial(material) {
+      if (tip.material === material) return;
       distal.traverse((o) => {
         if (o.material) o.material = material;
       });

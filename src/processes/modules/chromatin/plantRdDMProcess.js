@@ -440,7 +440,7 @@ function create() {
     const sampleScaffold = (s, out) =>
       out.set(
         3.4 - 2.36 * scaffoldGrowth * (1 - s),
-        -0.96 + 0.06 * Math.sin(s * 8) * (1 - dock),
+        -0.96 + 0.06 * Math.sin(s * scaffoldGrowth * 8) * (1 - dock),
         0.17,
       );
     scaffold.update(sampleScaffold);

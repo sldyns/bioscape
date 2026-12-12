@@ -54,10 +54,7 @@ export function assignCristaRegion(mesh, classify) {
   source.dispose();
 }
 
-const thickness = 0.016;
-const matrixColor = "#c49975",
-  lumenColor = "#a57d71";
-function offset(frame, side) {
+function offset(frame, side, thickness = 0.016) {
   return frame.center.clone().addScaledVector(frame.normal, side * thickness);
 }
 function edge(g, id, frame, steps, flags) {
@@ -72,7 +69,15 @@ function edge(g, id, frame, steps, flags) {
 
 // A pair of offset surfaces with the same vertices and cell mask. Exposed
 // edges around protein footprints join the two aqueous faces through the core.
-function bilayerPanel(g, id, frameAt, nu, nv, { cap, pole, footprint }) {
+export function bilayerPanel(
+  g,
+  id,
+  frameAt,
+  nu,
+  nv,
+  { cap, pole, footprint, lamella },
+) {
+  const colors = lamella ? ["#ab826f", "#c79c75"] : ["#a57d71", "#c49975"];
   const positions = [[], []],
     normals = [[], []],
     uv = [];
@@ -88,7 +93,9 @@ function bilayerPanel(g, id, frameAt, nu, nv, { cap, pole, footprint }) {
     uv.push(u, v);
     for (let side = 0; side < 2; side++) {
       const sign = side ? 1 : -1;
-      positions[side].push(...offset(f, sign).toArray());
+      positions[side].push(
+        ...offset(f, sign, lamella ? 0.015 : 0.016).toArray(),
+      );
       normals[side].push(
         sign * f.normal.x,
         sign * f.normal.y,
@@ -169,15 +176,17 @@ function bilayerPanel(g, id, frameAt, nu, nv, { cap, pole, footprint }) {
     contact = contact.filter(([i]) => root(i) === outside);
   }
   for (let side = 0; side < 2; side++) {
+    // The lamella runs from foot to crest in the opposite UV direction to the rim.
+    const reverse = lamella ? side : !side;
     const geometry = indexedGeometry(
       positions[side],
       uv,
-      side ? faces : [...faces].reverse(),
+      reverse ? [...faces].reverse() : faces,
       normals[side],
     );
-    membranePiece(g, geometry, side ? matrixColor : lumenColor, id, {
-      cap,
-    }).name = side ? "matrix-face" : "luminal-face";
+    const face = membranePiece(g, geometry, colors[side], id, { cap });
+    face.name = side ? "matrix-face" : "luminal-face";
+    if (lamella) assignCristaRegion(face, lamella);
   }
   if (!contact.length) return;
   const walls = [],
@@ -206,6 +215,18 @@ export function sampledProfile(points) {
   return (t) => {
     if (!cache.has(t)) cache.set(t, curve.getPoint(t));
     return cache.get(t);
+  };
+}
+// A signed profile step follows the orientation of each membrane chart.
+export function membraneFrame(point, x, v, step) {
+  const tangent = point(x + 0.001, v).sub(point(x - 0.001, v));
+  const across = point(x, THREE.MathUtils.clamp(v + step, 0, 1)).sub(
+    point(x, THREE.MathUtils.clamp(v - step, 0, 1)),
+  );
+  return {
+    center: point(x, v),
+    normal: across.cross(tangent).normalize(),
+    tangent,
   };
 }
 export function addCristaJunction(g) {
@@ -258,13 +279,9 @@ export function addCristaJunction(g) {
     );
   }
   function frame(a, t) {
-    const tangent = point(a + 0.001, t).sub(point(a - 0.001, t));
-    const along = point(a, Math.min(1, t + 0.0003)).sub(
-      point(a, Math.max(0, t - 0.0003)),
-    );
-    const normal =
-      t < 1 ? along.cross(tangent).normalize() : V(-0.11, 1, 0.035).normalize();
-    return { center: point(a, t), normal };
+    return t < 1
+      ? membraneFrame(point, a, t, 0.0003)
+      : { center: point(a, t), normal: V(-0.11, 1, 0.035).normalize() };
   }
   const lower = 0.47,
     upper = 2.57,
@@ -371,28 +388,17 @@ export function addCristaRim(g, monomer) {
       p.z + 0.077 * Math.sin(1.95 * x - 0.3) + 0.024 * x * p.y,
     );
   }
-  function frame(x, v) {
-    const tangent = point(x + 0.001, v)
-      .sub(point(x - 0.001, v))
-      .normalize();
-    const across = point(x, Math.min(1, v + 0.0004)).sub(
-      point(x, Math.max(0, v - 0.0004)),
-    );
-    return {
-      center: point(x, v),
-      normal: across.cross(tangent).normalize(),
-      tangent,
-    };
-  }
+  const frame = (x, v) => membraneFrame(point, x, v, 0.0004);
   const start = -0.95,
     cut = -0.64,
     end = 0.94;
+  let head, rotor;
   const sites = [],
     scale = 0.39;
   for (const x of [-0.79, -0.4, 0.04, 0.48])
     for (const flank of [-1, 1]) {
       const f = frame(x + 0.009 * flank, (6 + flank * 0.95) / 12);
-      const tangent = f.tangent.multiplyScalar(flank);
+      const tangent = f.tangent.normalize().multiplyScalar(flank);
       const orientation = new THREE.Matrix4().makeBasis(
         tangent,
         f.normal.clone().cross(tangent),
@@ -412,10 +418,18 @@ export function addCristaRim(g, monomer) {
       sites.push({
         center: f.center,
         inverse: protein.matrix.clone().invert(),
-        protein,
-        x,
-        flank,
       });
+      // Surface points on the F₁ crown and Fo envelope of two visible pairs.
+      if (flank === 1) {
+        if (x === 0.04)
+          head = V(-0.1183992, 0.0232584, 0.6315986).applyMatrix4(
+            protein.matrix,
+          );
+        if (x === -0.4)
+          rotor = V(0.0403571, -0.0539264, 0.0806025).applyMatrix4(
+            protein.matrix,
+          );
+      }
       g.add(protein);
     }
   const local = V(0, 0, 0);
@@ -454,15 +468,6 @@ export function addCristaRim(g, monomer) {
     [end, {}],
   ])
     edge(g, id, (v) => frame(x, v), 54, flags);
-  const labelSite = sites.find((site) => site.x === 0.04 && site.flank === 1);
-  // Surface points on the F₁ crown and the Fo envelope of two visible pairs.
-  const head = V(-0.1183992, 0.0232584, 0.6315986).applyMatrix4(
-    labelSite.protein.matrix,
-  );
-  const frontPair = sites.find((site) => site.x === -0.4 && site.flank === 1);
-  const rotor = V(0.0403571, -0.0539264, 0.0806025).applyMatrix4(
-    frontPair.protein.matrix,
-  );
   g.userData.landmarks = [
     {
       zh: "成对的 ATP 合酶 · 基质侧 F₁",

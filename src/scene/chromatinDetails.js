@@ -65,21 +65,6 @@ function core(g, hit = "histones") {
   }
   return lobes;
 }
-// Pick an actual surface vertex in the initial frontal view. Collection
-// centroids can fall in empty space or inside an occluding histone lobe.
-function frontSurfacePoint(group, meshes) {
-  group.updateMatrixWorld(true);
-  const point = V(),
-    front = V(0, 0, -Infinity);
-  for (const m of meshes) {
-    const positions = m.geometry.attributes.position;
-    for (let i = 0; i < positions.count; i++) {
-      point.fromBufferAttribute(positions, i).applyMatrix4(m.matrixWorld);
-      if (point.z > front.z) front.copy(point);
-    }
-  }
-  return group.worldToLocal(front).toArray();
-}
 // The superhelix is left-handed; the local DNA double helix is right-handed.
 function wrappedPaths() {
   const paths = [[], []];
@@ -119,7 +104,7 @@ function wrappedUnit(g, unitHit) {
     }
   return paths;
 }
-function link(g, previous, next) {
+function link(g, previous, next, count = 100, turns = 4) {
   // Transport one cross-section along the connector. Independent splines can
   // pull the two strands apart or let one pass through the other on bends.
   const center = (unit, i) => unit[0].at(i).clone().lerp(unit[1].at(i), 0.5);
@@ -138,14 +123,14 @@ function link(g, previous, next) {
     center(next, 1).sub(end).projectOnPlane(to).setLength(-handle).add(end),
     end,
   );
-  const { normals, binormals } = curve.computeFrenetFrames(100);
+  const { normals, binormals } = curve.computeFrenetFrames(count);
   const phase = (v, i) => Math.atan2(v.dot(binormals[i]), v.dot(normals[i]));
   const initial = phase(from, 0),
-    turns = 4 * TAU + phase(to, 100) - initial,
+    sweep = turns * TAU + phase(to, count) - initial,
     radius = from.length();
   const paths = [[], []];
-  curve.getSpacedPoints(100).forEach((p, i) => {
-    const a = initial + (turns * i) / 100;
+  curve.getSpacedPoints(count).forEach((p, i) => {
+    const a = initial + (sweep * i) / count;
     const delta = normals[i]
       .multiplyScalar(radius * Math.cos(a))
       .addScaledVector(binormals[i], radius * Math.sin(a));
@@ -154,11 +139,36 @@ function link(g, previous, next) {
   });
   paths.forEach((pts, k) => {
     pts[0] = previous[k].at(-1);
-    pts[100] = next[k][0];
+    pts[count] = next[k][0];
     pts[1] = pts[0].clone().lerp(previous[k].at(-2), -1);
-    pts[99] = pts[100].clone().lerp(next[k][1], -1);
-    tube(g, pts, 0.01, backbone[k], "dna");
+    pts[count - 1] = pts[count].clone().lerp(next[k][1], -1);
+    tube(g, pts, Math.max(0.01, radius * 0.47), backbone[k], "dna");
   });
+}
+function connect(g, units) {
+  for (let i = 0; i < units.length - 1; i++) link(g, units[i], units[i + 1]);
+  // Continue the same coupled duplex through the two shorter terminal runs.
+  for (const first of [true, false]) {
+    const unit = first ? units[0] : units.at(-1);
+    const offset =
+      units.length === 1
+        ? first
+          ? V(0, -0.08, -0.65)
+          : V(0.64, 0.08, -0.2)
+        : first
+          ? V(-0.3, -0.28, 0)
+          : V(-0.34, -0.24, -0.28);
+    const free = unit.map((path) => {
+      const p = path
+          .at(first ? 0 : -1)
+          .clone()
+          .add(offset),
+        tangent = p.clone().addScaledVector(offset, 0.065);
+      return first ? [tangent, p] : [p, tangent];
+    });
+    if (first) link(g, free, unit, 15, 1);
+    else link(g, unit, free, 15, 1);
+  }
 }
 function chromatin(g) {
   const centers = [
@@ -170,8 +180,10 @@ function chromatin(g) {
     [-0.56, -0.65, -0.08],
     [-1.6, -1.2, 0.1],
   ];
+  const template = new THREE.Group(),
+    paths = wrappedUnit(template, "nucleosome");
   const units = centers.map((p, i) => {
-    const unit = new THREE.Group();
+    const unit = i ? template.clone() : template;
     g.add(unit);
     unit.position.set(...p);
     unit.scale.setScalar(0.42);
@@ -180,7 +192,6 @@ function chromatin(g) {
       -0.32 + i * 0.42,
       0.15 * Math.cos(i),
     );
-    const paths = wrappedUnit(unit, "nucleosome");
     unit.updateMatrix();
     return paths.map((path) =>
       [path[0], path[1], path.at(-2), path.at(-1)].map((point) =>
@@ -188,84 +199,23 @@ function chromatin(g) {
       ),
     );
   });
-  for (let i = 0; i < units.length - 1; i++) link(g, units[i], units[i + 1]);
-  for (let k = 0; k < 2; k++) {
-    const a = units[0][k],
-      b = units.at(-1)[k];
-    tube(
-      g,
-      [
-        a[0].clone().add(V(-0.3, -0.28, 0)),
-        a[0].clone().addScaledVector(a[0].clone().sub(a[1]).normalize(), 0.18),
-        a[0],
-      ],
-      0.012,
-      backbone[k],
-      "dna",
-    );
-    tube(
-      g,
-      [
-        b.at(-1),
-        b
-          .at(-1)
-          .clone()
-          .addScaledVector(b.at(-1).clone().sub(b.at(-2)).normalize(), 0.18),
-        b
-          .at(-1)
-          .clone()
-          .add(V(-0.34, -0.24, 0)),
-      ],
-      0.012,
-      backbone[k],
-      "dna",
-    );
-  }
+  connect(g, units);
   g.rotation.x = 0.12;
+  // Local centroids of front-facing triangles in this fixed pose. A shared
+  // vertex can fall between adjacent faces under a head-on pick.
   g.userData.partAnchors = {
-    nucleosome: frontSurfacePoint(
-      g,
-      g.children[3].children.filter(
-        (m) => m.geometry.type === "SphereGeometry",
-      ),
-    ),
-    // The first linker starts immediately after the wrapped units.
-    dna: frontSurfacePoint(g, g.children.slice(units.length, units.length + 2)),
+    nucleosome: [1.5269564, 0.0691835, 0.3235975],
+    dna: [-0.2269575, 0.9766383, 0.1475455],
   };
 }
 function nucleosome(g) {
-  const paths = wrappedUnit(g);
-  for (let k = 0; k < 2; k++)
-    for (const end of [0, 1]) {
-      const pts = paths[k],
-        p = end ? pts.at(-1) : pts[0],
-        t = end ? p.clone().sub(pts.at(-2)) : p.clone().sub(pts[1]);
-      t.normalize();
-      tube(
-        g,
-        [
-          p,
-          p.clone().addScaledVector(t, 0.24),
-          p
-            .clone()
-            .addScaledVector(t, 0.65)
-            .add(V(0, end ? 0.08 : -0.08, 0)),
-        ],
-        0.019,
-        backbone[k],
-        "dna",
-      );
-    }
+  connect(g, [wrappedUnit(g)]);
   g.rotation.set(0.36, -0.3, 0.1);
+  // Local centroids of front-facing triangles in this fixed pose. A shared
+  // vertex can fall between adjacent faces under a head-on pick.
   g.userData.partAnchors = {
-    histones: frontSurfacePoint(
-      g,
-      g.children.filter((m) => m.geometry.type === "SphereGeometry"),
-    ),
-    dna: frontSurfacePoint(
-      g,
-      g.children.filter((m) => m.userData.hitId === "dna"),
-    ),
+    histones: [-0.0109145, 0.2732396, 0.5595587],
+    dna: [0.1793068, 0.2136348, 0.8099048],
   };
 }
 function dna(g) {

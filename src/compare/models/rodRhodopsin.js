@@ -44,13 +44,15 @@ function specimenFrame(backbone, ligand) {
   x.addScaledVector(y, -x.dot(y)).normalize();
   const z = new T.Vector3().crossVectors(x, y).normalize();
   const pocket = mean(ligand);
-  const occlusion = (sign) =>
-    backbone.reduce((s, p) => {
-      const d = p.clone().sub(pocket);
-      if (sign * d.dot(z) < 0) return s;
-      return s + Math.exp(-((d.dot(x) / 10) ** 2 + (d.dot(y) / 5) ** 2));
-    }, 0);
-  if (occlusion(-1) < occlusion(1)) {
+  const occlusion = backbone.reduce((s, p) => {
+    const d = p.clone().sub(pocket);
+    return (
+      s +
+      Math.sign(d.dot(z)) *
+        Math.exp(-((d.dot(x) / 10) ** 2 + (d.dot(y) / 5) ** 2))
+    );
+  }, 0);
+  if (occlusion > 0) {
     x.negate();
     z.negate();
   }
@@ -64,7 +66,6 @@ function add(group, geometry, color, options, flags) {
   const item = addMesh(group, geometry, color, ID, {
     roughness: 0.49,
     clearcoat: 0.18,
-    clearcoatRoughness: 0.55,
     ...options,
   });
   Object.assign(item.userData, flags);
@@ -73,34 +74,23 @@ function add(group, geometry, color, options, flags) {
   return item;
 }
 
+const profiles = [
+  ...data.tm.map((range, i) => [range, 1.25, 0.16, HELIX_COLORS[i]]),
+  [data.helixVIII, 1, 0.15, "#8794a2"],
+  [data.shortHelix, 1, 0.15, "#8794a2"],
+  ...data.sheet.map((range) => [range, 0.66, 0.2, "#b0b1ba"]),
+];
 function profile(residue) {
-  const rangeProfile = ([a, b]) =>
-    clamp(Math.min(residue - a + 0.75, b - residue + 0.75) / 1.15, 0, 1);
-  for (const [i, range] of data.tm.entries()) {
-    const w = rangeProfile(range);
+  for (const [[a, b], width, depth, color] of profiles) {
+    const w = Math.min(
+      1,
+      Math.min(residue - a + 0.75, b - residue + 0.75) / 1.15,
+    );
     if (w > 0)
       return {
-        width: 0.52 + 1.25 * w,
-        thickness: 0.52 - 0.16 * w,
-        color: HELIX_COLORS[i],
-      };
-  }
-  for (const range of [data.helixVIII, data.shortHelix]) {
-    const w = rangeProfile(range);
-    if (w > 0)
-      return {
-        width: 0.52 + 1.0 * w,
-        thickness: 0.52 - 0.15 * w,
-        color: "#8794a2",
-      };
-  }
-  for (const range of data.sheet) {
-    const w = rangeProfile(range);
-    if (w > 0)
-      return {
-        width: 0.52 + 0.66 * w,
-        thickness: 0.52 - 0.2 * w,
-        color: "#b0b1ba",
+        width: 0.52 + width * w,
+        thickness: 0.52 - depth * w,
+        color,
       };
   }
   return { width: 0.52, thickness: 0.52, color: LOOP };
@@ -110,7 +100,7 @@ function profile(residue) {
 // Normals remain continuous where two retained runs meet. The curve passes
 // through the measured Cα of every residue, including loop and terminal sites.
 function backboneMesh(group, points, ligand) {
-  const curve = new T.CatmullRomCurve3(points, false, "centripetal");
+  const curve = new T.CatmullRomCurve3(points);
   const stepsPerResidue = 6,
     stride = 12,
     rows = (points.length - 1) * stepsPerResidue + 1;
@@ -135,6 +125,13 @@ function backboneMesh(group, points, ligand) {
       radial.set(1, 0, 0).addScaledVector(tangent, -tangent.x);
     radial.normalize();
     if (i && radial.dot(previous) < 0) radial.negate();
+    // At an inflection, bisect a sharp turn in the tangent plane so the
+    // ribbon does not fold back between adjacent measured sections.
+    if (i && radial.dot(previous) < Math.SQRT1_2)
+      radial
+        .add(previous)
+        .addScaledVector(tangent, -previous.dot(tangent))
+        .normalize();
     previous.copy(radial);
     const wide = new T.Vector3().crossVectors(tangent, radial).normalize();
     const shape = profile(r + 1);
@@ -172,29 +169,28 @@ function backboneMesh(group, points, ligand) {
   whole.computeVertexNormals();
   const normals = whole.attributes.normal.array;
   for (const { color, cut, indices } of bins.values()) {
-    const local = new Map(),
-      positions = [],
-      refNormals = [],
-      coords = [],
-      faces = [];
-    for (const id of indices) {
-      if (!local.has(id)) {
-        local.set(id, local.size);
-        positions.push(pos[3 * id], pos[3 * id + 1], pos[3 * id + 2]);
-        refNormals.push(
-          normals[3 * id],
-          normals[3 * id + 1],
-          normals[3 * id + 2],
-        );
-        coords.push(uv[2 * id], uv[2 * id + 1]);
-      }
-      faces.push(local.get(id));
-    }
     const geo = new T.BufferGeometry();
-    geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
-    geo.setAttribute("normal", new T.Float32BufferAttribute(refNormals, 3));
-    geo.setAttribute("uv", new T.Float32BufferAttribute(coords, 2));
-    geo.setIndex(faces);
+    const local = new Map();
+    geo.setIndex(
+      indices.map((id) => {
+        if (!local.has(id)) local.set(id, local.size);
+        return local.get(id);
+      }),
+    );
+    // The insertion order is the new vertex order. Write directly into
+    // final-sized attributes and keep shared boundary normals identical.
+    for (const [name, source, size] of [
+      ["position", pos, 3],
+      ["normal", normals, 3],
+      ["uv", uv, 2],
+    ]) {
+      const attribute = new T.Float32BufferAttribute(local.size * size, size);
+      let k = 0;
+      for (const id of local.keys())
+        for (let j = 0; j < size; j++)
+          attribute.array[k++] = source[id * size + j];
+      geo.setAttribute(name, attribute);
+    }
     add(group, geo, color, {}, cut ? { cap: true } : {});
     if (cut)
       add(
@@ -209,17 +205,15 @@ function backboneMesh(group, points, ligand) {
 }
 
 function atom(group, p, r, color) {
-  const m = add(group, new T.SphereGeometry(r * SCALE, 20, 14), color, {}, {});
+  const m = add(group, new T.SphereGeometry(r * SCALE, 20, 14), color);
   m.position.copy(p);
 }
 function stick(group, a, b, r, color) {
   const d = b.clone().sub(a);
   const m = add(
     group,
-    new T.CylinderGeometry(r * SCALE, r * SCALE, d.length(), 12, 1, false),
+    new T.CylinderGeometry(r * SCALE, r * SCALE, d.length(), 12),
     color,
-    {},
-    {},
   );
   m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize());
   m.position.copy(a).lerp(b, 0.5);

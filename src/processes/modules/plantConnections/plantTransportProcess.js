@@ -321,7 +321,12 @@ function create() {
     atp.position.set(-3 + 0.93 * ease(p, 0.02, 0.14), -1.1, 0.62);
     atp.visible = active;
     const hydrolysis = active ? ease(p, 0.18, 0.34) : 0;
-    phosphate[2].position.set(0.3 - 0.42 * hydrolysis, -0.5 * hydrolysis, 0);
+    // Clear the beta phosphate before curving back towards the pump.
+    phosphate[2].position.set(
+      0.3 - 0.42 * hydrolysis ** 2,
+      -0.5 * hydrolysis,
+      0,
+    );
     // Separate the tracers in depth and release laterally only after passage.
     const binding = ease(p, 0.43, 0.59),
       release = active ? ease(p, 0.82, 0.87) : 0,
@@ -345,7 +350,7 @@ function create() {
       );
     // Alternating access: the two bundles tilt; substrate does not cross bare lipid.
     lobes[0].rotation.z = 0.18 - 0.36 * uptake;
-    lobes[1].rotation.z = -0.18 + 0.36 * uptake;
+    lobes[1].rotation.z = -lobes[0].rotation.z;
     if (uptake !== lastLinkerUptake) {
       updateLinker();
       lastLinkerUptake = uptake;

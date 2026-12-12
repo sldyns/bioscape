@@ -152,17 +152,15 @@ const process = {
     const chloroplasts = [],
       makeChloroplast = chloroplastFactory(k);
     for (let i = 0; i < 16; i++) chloroplasts.push(makeChloroplast(group));
-    const rays = [];
+    const rays = [],
+      beam = k.material("#98bfd5"),
+      tip = new THREE.ConeGeometry(0.08, 0.2, 12);
     for (let i = 0; i < 5; i++) {
       const ray = new THREE.Group();
       group.add(ray);
-      k.segment([0, 0, 0], [0, -0.85, 0], 0.021, k.material("#98bfd5"), ray);
-      const head = k.mesh(
-        new THREE.ConeGeometry(0.08, 0.2, 12),
-        k.material("#98bfd5"),
-        [0, -0.95, 0],
-        ray,
-      );
+      ray.position.set(-1.8 + i * 0.9, 3.75, -0.4);
+      k.segment([0, 0, 0], [0, -0.85, 0], 0.021, beam, ray);
+      const head = k.mesh(tip, beam, [0, -0.95, 0], ray);
       head.rotation.z = Math.PI;
       rays.push(ray);
     }
@@ -206,10 +204,9 @@ const process = {
     const cornerX = sideX - bendRadius,
       cornerY = floorY + bendRadius;
     const arcLength = (Math.PI * bendRadius) / 2;
-    const routes = chloroplasts.map((c, i) => {
-      const col = i % 4,
-        row = Math.floor(i / 4),
-        targetX = -1.74 + col * 1.16;
+    // All four depth rows follow the same four cortical trajectories.
+    const routes = [0, 1, 2, 3].map((col) => {
+      const targetX = -1.74 + col * 1.16;
       const side = col < 2 ? -1 : 1;
       // Plastids heading farther inward start nearer the corner, preserving
       // their order instead of translating two organelles to one corner point.
@@ -219,7 +216,6 @@ const process = {
       return {
         side,
         sideY,
-        z: -1.04 + row * 0.69,
         descentLength,
         totalLength: descentLength + arcLength + floorLength,
       };
@@ -231,9 +227,8 @@ const process = {
         avoid = mutant ? 0 : ease(p, 0.54, 0.92),
         strong = p >= 0.5;
       const travel = acc * (1 - avoid);
-      chloroplasts.forEach((c, i) => {
-        const r = routes[i],
-          distance = r.totalLength * travel;
+      routes.forEach((r, col) => {
+        const distance = r.totalLength * travel;
         let x, y, angle;
         if (distance <= r.descentLength) {
           x = sideX;
@@ -249,16 +244,17 @@ const process = {
           y = floorY;
           angle = 0;
         }
-        c.position.set(r.side * x, y, r.z);
-        c.rotation.set(0, 0, -r.side * angle);
+        for (let row = 0; row < 4; row++) {
+          const c = chloroplasts[row * 4 + col];
+          c.position.set(r.side * x, y, -1.04 + row * 0.69);
+          c.rotation.set(0, 0, -r.side * angle);
+        }
       });
       rays.forEach((r, i) => {
         r.visible = strong || i % 2 === 0;
-        r.position.set(
-          -1.8 + i * 0.9,
-          3.75 - ((p * 2 + i * 0.13) % 1) * 0.18,
-          -0.4,
-        );
+        // Pulse the downward arrows with zero velocity at the loop seam.
+        const t = (p * 2 + i * 0.13) % 1;
+        r.position.y = 3.75 - 0.18 * (4 * t * (1 - t)) ** 2;
       });
       updateLabelAnchors.forEach((updateAnchor) => updateAnchor());
       group.userData = {

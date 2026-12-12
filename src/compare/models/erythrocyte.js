@@ -5,40 +5,33 @@ const TAU = Math.PI * 2;
 const V = (p) => new T.Vector3(...p);
 const MEMBRANE = "erythrocyteMembrane";
 const CYTOSOL = "erythrocyteCytosol";
-const resources = new WeakMap();
-function add(g, geometry, color, id, flags = {}) {
-  if (!resources.has(g)) resources.set(g, new Map());
-  const materials = resources.get(g);
-  if (!materials.has(color))
-    materials.set(
-      color,
-      new T.MeshPhysicalMaterial({
-        color,
-        roughness: 0.49,
-        clearcoat: 0.14,
-        side: T.DoubleSide,
-      }),
-    );
-  const m = new T.Mesh(geometry, materials.get(color));
+function material(color) {
+  return new T.MeshPhysicalMaterial({
+    color,
+    roughness: 0.49,
+    clearcoat: 0.14,
+    side: T.DoubleSide,
+  });
+}
+function add(g, geometry, surfaceMaterial, id, flags) {
+  const m = new T.Mesh(geometry, surfaceMaterial);
   m.userData = { hitId: id, ...flags };
   g.add(m);
-  return m;
 }
-function batch(g, parts, color, id, flags = {}) {
+function batch(g, parts, color, id) {
   const geometry = mergeGeometries(parts);
   parts.forEach((p) => p.dispose());
-  return add(g, geometry, color, id, flags);
+  add(g, geometry, material(color), id);
 }
 function sphere(p, scale) {
   return new T.SphereGeometry(1, 16, 12).scale(...scale).translate(...p);
 }
-function tube(points, radius = 0.025, steps = 28) {
+function tube(points, radius, steps) {
   return new T.TubeGeometry(
     new T.CatmullRomCurve3(points.map(V)),
     steps,
     radius,
     8,
-    false,
   );
 }
 function rod(a, b, r) {
@@ -73,15 +66,10 @@ function surface(points, start, length) {
   return new T.LatheGeometry(points, 112, start, length).rotateX(Math.PI / 2);
 }
 function section(points, phi) {
-  const geo = new T.ShapeGeometry(new T.Shape(points));
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const r = p.getX(i),
-      z = p.getY(i);
-    p.setXYZ(i, r * Math.sin(phi), -r * Math.cos(phi), z);
-  }
-  geo.computeVertexNormals();
-  return geo;
+  // Rotate the symmetric profile so both cut faces point into the open wedge.
+  return new T.ShapeGeometry(new T.Shape(points))
+    .rotateX(phi ? -Math.PI / 2 : Math.PI / 2)
+    .rotateZ(phi - Math.PI / 2);
 }
 function rim(points, phi) {
   return tube(
@@ -95,16 +83,20 @@ function whole() {
     s = 1.9 / 3.91,
     outer = profile(s),
     inner = profile(s * 0.985),
+    coat = material("#c65363"),
+    core = material("#a83e51"),
+    cut = material("#cf7b83"),
+    edge = material("#e9b3ac"),
     angle = 1.5 * Math.PI;
   for (const cap of [false, true]) {
     const start = cap ? angle : 0,
       length = cap ? TAU - angle : angle;
-    add(g, surface(outer, start, length), "#c65363", MEMBRANE, { cap });
-    add(g, surface(inner, start, length), "#a83e51", CYTOSOL, { cap });
+    add(g, surface(outer, start, length), coat, MEMBRANE, { cap });
+    add(g, surface(inner, start, length), core, CYTOSOL, { cap });
   }
   for (const phi of [0, angle]) {
-    add(g, section(inner, phi), "#cf7b83", CYTOSOL, { cutOnly: true });
-    add(g, rim(outer, phi), "#e9b3ac", MEMBRANE, { cutOnly: true });
+    add(g, section(inner, phi), cut, CYTOSOL, { cutOnly: true });
+    add(g, rim(outer, phi), edge, MEMBRANE, { cutOnly: true });
   }
   g.rotation.set(-0.28, -0.34, -0.2);
   g.userData.partAnchors = {

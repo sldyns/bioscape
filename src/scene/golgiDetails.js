@@ -93,35 +93,24 @@ function cisterna(g, pieces, k, count) {
     ),
   );
 }
-function cargoModel(g, scale = 1, center = V(0, 0, 0), id = "cargo") {
+function cargoModel(g) {
   // A few folded soluble cargo molecules; no particular protein is implied.
   for (let k = 0; k < 7; k++) {
     const a = k * 2.399,
-      p = center
-        .clone()
-        .add(
-          V(
-            Math.cos(a) * (0.2 + k * 0.035),
-            Math.sin(a) * (0.2 + k * 0.035),
-            0.1 * Math.sin(k * 2),
-          ).multiplyScalar(scale),
-        );
+      radius = 0.2 + k * 0.035,
+      p = V(Math.cos(a) * radius, Math.sin(a) * radius, 0.1 * Math.sin(k * 2));
     const points = [];
     for (let i = 0; i <= 80; i++) {
       const t = (i / 80) * TAU * 2.3;
       points.push(
-        p
-          .clone()
-          .add(
-            V(
-              Math.sin(t + k * 0.3) * (0.09 + k * 0.003),
-              Math.cos(t * (1.6 + k * 0.04)) * 0.075,
-              Math.sin(t * 0.7 + k * 0.4) * 0.07,
-            ).multiplyScalar(scale),
-          ),
+        V(
+          Math.sin(t + k * 0.3) * (0.09 + k * 0.003),
+          Math.cos(t * (1.6 + k * 0.04)) * 0.075,
+          Math.sin(t * 0.7 + k * 0.4) * 0.07,
+        ).add(p),
       );
     }
-    tube(g, points, 0.018 * scale, k % 2 ? "#879fa0" : "#b6a074", id);
+    tube(g, points, 0.018, k % 2 ? "#879fa0" : "#b6a074", "cargo");
   }
 }
 export function vesicleAssembly({
@@ -229,16 +218,20 @@ export function vesicleAssembly({
       m.quaternion.setFromUnitVectors(V(0, 1, 0), n);
     }
   }
-  if (!membraneOnly) cargoModel(g, 1);
+  if (!membraneOnly) cargoModel(g);
   g.userData.landmarks = membraneOnly
     ? [
         { zh: "朝向细胞质", en: "Cytosolic face", position: [-0.75, -0.67, 0] },
         {
           zh: "朝向囊泡腔",
           en: "Lumen-facing leaflet",
-          position: [0.65, 0.6, -0.21],
+          position: [-0.5, 0.5, -0.588],
         },
-        { zh: "膜蛋白", en: "Membrane protein", position: [0.96, 0, -0.28] },
+        {
+          zh: "膜蛋白",
+          en: "Membrane protein",
+          position: [1.004, 0.007, -0.269],
+        },
       ]
     : cargoOnly
       ? [

@@ -270,6 +270,16 @@ const definition = {
       k.label([2.7, 2.92, 0], "水 · 通道扩散", "Water · channel diffusion", 2),
     ];
     labels[5].annotationKind = "context";
+    bindSurfaceLabel(
+      labels[3],
+      k.group.getObjectByName("phospholipid-heads-1"),
+      k.group,
+    )();
+    bindSurfaceLabel(
+      labels[4],
+      k.group.getObjectByName("fatty-acid-tail--1-1"),
+      k.group,
+    )();
     const anchorChannel = bindSurfaceLabel(
       labels[2],
       channelLabelMesh,

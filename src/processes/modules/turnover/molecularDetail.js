@@ -97,12 +97,18 @@ export function molecularDetail(k) {
     temp.updateMatrix();
     mesh.setMatrixAt(i, temp.matrix);
   }
+  // Unit cylinders and instanced bars must meet the same moving endpoints.
+  function join(mesh, a, z, width, depth = width) {
+    const length = d.subVectors(z, a).length();
+    mesh.position.copy(a).add(z).multiplyScalar(0.5);
+    mesh.quaternion.setFromUnitVectors(
+      up,
+      length ? d.divideScalar(length) : up,
+    );
+    mesh.scale.set(width, Math.max(length, 1e-6), depth);
+  }
   function bar(mesh, i, a, z, width = 0.035, depth = width) {
-    temp.position.copy(a).add(z).multiplyScalar(0.5);
-    d.copy(z).sub(a);
-    const len = d.length();
-    temp.quaternion.setFromUnitVectors(up, d.divideScalar(len || 1));
-    temp.scale.set(width, Math.max(len, 1e-6), depth);
+    join(temp, a, z, width, depth);
     temp.updateMatrix();
     mesh.setMatrixAt(i, temp.matrix);
   }
@@ -167,6 +173,7 @@ export function molecularDetail(k) {
     fold,
     instances,
     bead,
+    join,
     bar,
     finish,
     inventory,

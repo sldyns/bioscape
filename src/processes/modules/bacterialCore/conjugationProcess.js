@@ -329,31 +329,31 @@ const process = {
         plasmidPairs[side].flush();
         plasmidPairStates[side] = pairState;
       }
-      const pilusReach = ease(p, 0.03, 0.18);
-      for (let i = 0; i < 30; i++) {
-        const point = (t) => [
-          -cx + 0.84 + t * (2 * cx - 1.68) * pilusReach,
-          -0.1 + 0.22 * Math.sin(t * Math.PI) * (1 - close),
-          0.12,
-        ];
+      // Start with the same short span seen at contact. Zero axial span
+      // would fold the arched shaft back on itself before extension.
+      const pilusReach = ease(p, 0.03, 0.18),
+        span = 0.46 + (2 * cx - 2.14) * pilusReach,
+        arch = 0.22 * pilusReach * (1 - close);
+      const point = (t) => [
+        -cx + 0.84 + t * span,
+        -0.1 + arch * Math.sin(t * Math.PI),
+        0.12,
+      ];
+      let previous = point(0);
+      for (let i = 0; i < pilus.length; i++) {
+        const next = point((i + 1) / pilus.length);
         pilus[i].visible = p < 0.37;
-        write(pilus[i], point(i / 30), point((i + 1) / 30), 0.036);
+        write(pilus[i], previous, next, 0.036);
+        previous = next;
       }
       pilins.mesh.visible = p < 0.37;
       for (let i = 0; i < 110; i++) {
         const t = i / 109,
-          angle = t * Math.PI * 32;
-        pilins.point(
-          i,
-          [
-            -cx + 0.84 + t * (2 * cx - 1.68) * pilusReach,
-            -0.1 +
-              0.22 * Math.sin(t * Math.PI) * (1 - close) +
-              0.038 * Math.cos(angle),
-            0.12 + 0.038 * Math.sin(angle),
-          ],
-          [0.025, 0.027, 0.027],
-        );
+          angle = t * Math.PI * 32,
+          center = point(t);
+        center[1] += 0.038 * Math.cos(angle);
+        center[2] += 0.038 * Math.sin(angle);
+        pilins.point(i, center, [0.025, 0.027, 0.027]);
       }
       pilins.flush();
       junction.visible = p >= 0.33 && p < 0.95;
@@ -380,18 +380,16 @@ const process = {
         v[0] += cx;
         return v;
       };
+      previous = strandPoint(0);
+      relaxase.position.set(...previous);
       for (let i = 0; i < transfer.length; i++) {
+        const next = strandPoint((i + 1) / transfer.length);
         transfer[i].visible = true;
-        write(
-          transfer[i],
-          strandPoint(i / transfer.length),
-          strandPoint((i + 1) / transfer.length),
-          0.034,
-        );
+        write(transfer[i], previous, next, 0.034);
+        previous = next;
       }
       relaxase.visible =
         !blocked && advance > 0 && advance < 1 + bridgeFraction;
-      relaxase.position.set(...strandPoint(0));
       nick.visible = !blocked && p >= 0.36 && p < 0.48;
       anchorVertex(labels[0], envelopes[0].children[0], 33 * 65 + 64);
       anchorVertex(labels[1], envelopes[1].children[0], 33 * 65 + 64);

@@ -68,10 +68,7 @@ export function energyDetails(k) {
       else if (target.geometry)
         labelPoint.fromBufferAttribute(target.geometry.attributes.position, 0);
       else labelPoint.set(0, 0, 0);
-      labelPoint.applyMatrix4(target.matrixWorld);
-      label.position[0] = labelPoint.x;
-      label.position[1] = labelPoint.y;
-      label.position[2] = labelPoint.z;
+      labelPoint.applyMatrix4(target.matrixWorld).toArray(label.position);
     }
   }
   const helixPoints = Array.from({ length: 73 }, (_, i) => {
@@ -272,7 +269,12 @@ export function energyDetails(k) {
     }
     return g;
   }
-  function nucleotide(parent = group, position = [0, 0, 0], size = 1) {
+  function nucleotide(
+    parent = group,
+    position = [0, 0, 0],
+    size = 1,
+    linkEnd = [-0.52, -0.22, 0],
+  ) {
     const g = new THREE.Group();
     g.position.set(...position);
     g.scale.setScalar(size);
@@ -313,7 +315,7 @@ export function energyDetails(k) {
     ring(pent, true);
     ring(ribose);
     segment(pent[2], ribose[0], 0.028, mat, g);
-    segment(ribose[3], [-0.52, -0.22, 0], 0.024, mat, g);
+    segment(ribose[3], linkEnd, 0.024, mat, g);
     return g;
   }
   function adenylate(parent = group, position = [0, 0, 0], size = 0.5) {
@@ -360,21 +362,25 @@ export function energyDetails(k) {
       );
       contour.name = "unresolved-c-ring-contour";
     }
+    let hairpin;
     for (let i = 0; i < (cCount ?? 0); i++) {
       const a = (i * Math.PI * 2) / cCount;
       const g = new THREE.Group();
       g.name = "c-ring-subunit";
       g.position.set(0.28 * Math.cos(a), 0, 0.28 * Math.sin(a));
-      g.rotation.y = -a;
-      // The polar hairpin loop faces F1 (matrix/cytoplasm). A proper rigid
-      // half-turn preserves alpha-helix handedness; do not mirror the mesh.
-      g.rotation.x = headOffset < 0 ? Math.PI : 0;
+      // Turn toward F1 about the local radial axis before placing the
+      // subunit around the ring, keeping the inner and outer helices aligned.
+      g.rotation.set(headOffset < 0 ? Math.PI : 0, -a, 0, "YXZ");
       rotor.add(g);
       helix(g, [-0.036, 0, 0], 0.58, tmA);
       helix(g, [0.036, 0, 0], 0.58, tmB);
+      if (hairpin) {
+        g.add(hairpin.clone());
+        continue;
+      }
       // Join the tube centerlines at the final turn, not the helix axes.
       const x = helixPoints[0].x;
-      tube(
+      hairpin = tube(
         [
           [x - 0.036, 0.29, 0],
           [x - 0.032, 0.31, -0.03],
@@ -388,11 +394,19 @@ export function energyDetails(k) {
         10,
       );
     }
+    // Flare the shaft into the F1-facing ring rim at two opposite points.
+    const rim = cCount ? 0.286 : 0.25;
+    const base = Math.sign(headOffset) * 0.29;
     for (const phase of [0, Math.PI]) {
       const points = Array.from({ length: 30 }, (_, i) => {
         const t = i / 29,
-          a = t * Math.PI * 2 + phase;
-        return [0.055 * Math.cos(a), headOffset * t, 0.055 * Math.sin(a)];
+          a = t * Math.PI * 2 + phase,
+          r = 0.055 + (rim - 0.055) * (1 - t) ** 10;
+        return [
+          r * Math.cos(a),
+          base + (headOffset - base) * t,
+          r * Math.sin(a),
+        ];
       });
       tube(points, 0.033, material("#b3a086"), rotor, 40);
     }

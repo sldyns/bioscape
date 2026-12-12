@@ -185,7 +185,8 @@ function helixGeometry(index, cytosolic, matrix, ribbon) {
     for (let side = 0; side < 4; side++) {
       const a = (i - 1) * 4 + side,
         b = (i - 1) * 4 + ((side + 1) % 4);
-      indices.push(a, b, b + 4, a, b + 4, a + 4);
+      // Wind the outer face outward, including the transparent front ribbon.
+      indices.push(a, b + 4, b, a, a + 4, b + 4);
     }
   }
   const geometry = new THREE.BufferGeometry();
@@ -352,11 +353,11 @@ function nucleotide(k, name, color, phosphateCount) {
     [0.072, -0.199],
     [-0.019, -0.15],
   ];
-  function ring(points) {
+  function ring(points, firstEdge = 0) {
     const shape = new THREE.Shape(
       points.map(([x, y]) => new THREE.Vector2(x, y)),
     );
-    const ringShape = k.mesh(
+    k.mesh(
       new THREE.ExtrudeGeometry(shape, {
         depth: 0.044,
         bevelEnabled: true,
@@ -369,15 +370,14 @@ function nucleotide(k, name, color, phosphateCount) {
       [0, 0, -0.022],
       root,
     );
-    for (let i = 0; i < points.length; i++) {
+    for (let i = firstEdge; i < points.length; i++) {
       const [x, y] = points[i],
         [xx, yy] = points[(i + 1) % points.length];
       k.segment([x, y, 0.032], [xx, yy, 0.032], 0.014, edge, root);
     }
-    return ringShape;
   }
   ring(hex);
-  ring(fused);
+  ring(fused, 1); // The shared edge was drawn with the six-membered ring.
   ring(ribose);
   k.segment([-0.02, 0.05, 0], [0.005, -0.045, 0], 0.027, mat, root);
   const positions = [

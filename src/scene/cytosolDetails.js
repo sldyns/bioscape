@@ -3,18 +3,19 @@ import data from "./data/cytosolic-enzyme-1hti.json";
 import { V, mesh, ball, rod } from "./structuralGeometry";
 function enzyme() {
   const g = new THREE.Group(),
-    bounds = new THREE.Box3();
-  Object.values(data.chains)
-    .flat()
-    .forEach((row) => bounds.expandByPoint(V(...row.slice(2))));
+    bounds = new THREE.Box3(),
+    point = V();
+  for (const rows of Object.values(data.chains))
+    for (const row of rows) bounds.expandByPoint(point.fromArray(row, 2));
   const center = bounds.getCenter(V()),
     size = bounds.getSize(V()),
     scale = 2.5 / Math.max(size.x, size.y, size.z),
-    centroids = {};
+    // Surface residues near each projected subunit center in the initial 1HTI view.
+    marker = { A: 99, B: 137 };
+  g.userData.landmarks = [];
   for (const [chain, rows] of Object.entries(data.chains)) {
     let points = [],
       previous = null;
-    const centroid = V();
     const flush = () => {
       if (points.length > 1)
         mesh(
@@ -31,27 +32,25 @@ function enzyme() {
         );
     };
     for (const row of rows) {
-      const raw = V(...row.slice(2)),
-        p = raw.clone().sub(center).multiplyScalar(scale);
-      centroid.add(p);
+      const p = V().fromArray(row, 2).sub(center).multiplyScalar(scale);
+      if (row[0] === marker[chain])
+        g.userData.landmarks.push({
+          zh: `亚基 ${chain} · 同源二聚体`,
+          en: `Subunit ${chain} · Homodimer`,
+          position: p.toArray(),
+        });
       if (
-        previous &&
-        (row[0] !== previous.seq + 1 || raw.distanceTo(previous.raw) > 6)
+        points.length &&
+        (row[0] !== previous + 1 || p.distanceTo(points.at(-1)) > 6 * scale)
       ) {
         flush();
         points = [];
       }
       points.push(p);
-      previous = { seq: row[0], raw };
+      previous = row[0];
     }
     flush();
-    centroids[chain] = centroid.divideScalar(rows.length);
   }
-  g.userData.landmarks = Object.entries(centroids).map(([chain, position]) => ({
-    zh: `亚基 ${chain} · 同源二聚体`,
-    en: `Subunit ${chain} · Homodimer`,
-    position: position.toArray(),
-  }));
   return g;
 }
 function water(scale) {

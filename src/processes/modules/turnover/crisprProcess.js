@@ -306,14 +306,6 @@ export default {
     const anchor = labelAnchors(labels),
       casAnchor = cas.getObjectByName("REC3 proofreading domain").children[0],
       trAnchor = trScaffold.geometry.parameters.path.getPoint(0.9);
-    const delta = new THREE.Vector3(),
-      up = new THREE.Vector3(0, 1, 0);
-    const connect = (m, a, z, r) => {
-      delta.copy(z).sub(a);
-      m.position.copy(a).add(z).multiplyScalar(0.5);
-      m.scale.set(r, Math.max(delta.length(), 1e-6), r);
-      m.quaternion.setFromUnitVectors(up, delta.normalize());
-    };
     const phosphates = [dnaMat, targetMat].map((mat, i) =>
         detail.instances(
           detail.sphere,
@@ -411,25 +403,9 @@ export default {
         );
       detail.finish(beads);
     }
-    const update = (value, parameters = {}) => {
-      const p = clamp(value),
-        condition = ["noPam", "mismatch"].includes(parameters.target)
-          ? parameters.target
-          : "matched",
-        hasPam = condition !== "noPam",
-        matched = condition === "matched";
-      const dock = ease(p, 0.05, 0.27),
-        open = matched
-          ? ease(p, 0.32, 0.61)
-          : hasPam
-            ? 0.18 * ease(p, 0.3, 0.42) * (1 - ease(p, 0.5, 0.65))
-            : 0,
-        cut = matched ? ease(p, 0.76, 0.86) : 0;
-      cas.position.set(
-        hasPam ? 0 : ease(p, 0.38, 0.8) * 0.55,
-        (1 - dock) * 1.65 + (!hasPam ? ease(p, 0.38, 0.8) * 1.25 : 0),
-        0,
-      );
+    let lastOpen, lastCut;
+    function poseDuplex(open, cut) {
+      if (open === lastOpen && cut === lastCut) return;
       for (let i = 0; i <= n; i++) {
         const guideIndex = i - first;
         localOpen[i] =
@@ -464,7 +440,7 @@ export default {
       }
       rows.forEach((row, s) =>
         row.forEach((m, i) => {
-          connect(m, points[s][i], points[s][i + 1], 0.048);
+          detail.join(m, points[s][i], points[s][i + 1], 0.048);
           m.visible = !(cut > 0 && i === cutIndex);
         }),
       );
@@ -494,16 +470,39 @@ export default {
         );
       }
       pairs.forEach((m, i) => {
-        connect(m, baseTips[0][i], baseTips[1][i], 0.021);
+        detail.join(m, baseTips[0][i], baseTips[1][i], 0.021);
         m.visible = localOpen[i] === 0;
       });
+      lastOpen = open;
+      lastCut = cut;
+    }
+    const update = (value, parameters = {}) => {
+      const p = clamp(value),
+        condition = ["noPam", "mismatch"].includes(parameters.target)
+          ? parameters.target
+          : "matched",
+        hasPam = condition !== "noPam",
+        matched = condition === "matched";
+      const dock = ease(p, 0.05, 0.27),
+        open = matched
+          ? ease(p, 0.32, 0.61)
+          : hasPam
+            ? 0.18 * ease(p, 0.3, 0.42) * (1 - ease(p, 0.5, 0.65))
+            : 0,
+        cut = matched ? ease(p, 0.76, 0.86) : 0;
+      cas.position.set(
+        hasPam ? 0 : ease(p, 0.38, 0.8) * 0.55,
+        (1 - dock) * 1.65 + (!hasPam ? ease(p, 0.38, 0.8) * 1.25 : 0),
+        0,
+      );
+      poseDuplex(open, cut);
       guide.forEach((m, i) => {
         m.visible = i < 19;
       });
       hybrid.forEach((m, i) => {
         const dnaIndex = first + i;
         da.set(dnaX(dnaIndex), -0.37, 0.38).add(cas.position);
-        connect(m, da, baseTips[1][dnaIndex], 0.017);
+        detail.join(m, da, baseTips[1][dnaIndex], 0.017);
         m.visible = matched && localOpen[dnaIndex] === 1;
       });
       pam.forEach((m, i) => {

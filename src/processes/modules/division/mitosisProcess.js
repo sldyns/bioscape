@@ -16,11 +16,7 @@ function create() {
   );
   const ring = k.contractileRing();
   ring.rotation.y = Math.PI / 2;
-  const poles = [-1, 1].map((side) => {
-    const pole = k.centrosome();
-    pole.position.x = side * 2.6;
-    return pole;
-  });
+  const poles = [k.centrosome(), k.centrosome()];
   const cortex = cell.mesh.getObjectByName("membrane-inner-leaflet").geometry;
   const { widthSegments, heightSegments } = cortex.parameters;
   // Sample the retained rear cortex, from its upper cut edge down to the
@@ -216,9 +212,10 @@ function create() {
       mesh.visible = spindleVisible;
       k.setBundle(
         mesh,
-        side * poleX * 0.94,
+        // Fan out from the rear of the pole matrix into the midzone.
+        side * poleX,
         y * 0.25,
-        z + side * 0.022,
+        -0.14,
         -side * (0.72 - 0.3 * separate),
         y,
         z + side * 0.022,

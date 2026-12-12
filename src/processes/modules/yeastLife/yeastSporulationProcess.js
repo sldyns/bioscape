@@ -77,11 +77,6 @@ function prosporeMembrane(k, material) {
 function create() {
   const k = sceneKit(),
     { group } = k;
-  const cellMat = k.material("#b8ae96", {
-    transparent: true,
-    opacity: 0.17,
-    depthWrite: false,
-  });
   const nuclearMat = k.material("#919abd", {
     transparent: true,
     opacity: 0.31,
@@ -94,17 +89,11 @@ function create() {
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  const matureMat = k.material("#bb9d70", {
-    transparent: true,
-    opacity: 0.38,
-    depthWrite: false,
-  });
   const teal = k.material("#61968b"),
     rose = k.material("#b68191"),
     gold = k.material("#c7a665");
-  const ascus = k.ball([0, 0, -0.1], [2.36, 2.07, 1.35], cellMat);
+  const ascus = wallAnatomy(k, [0, 0, -0.1], [2.36, 2.07, 1.35]);
   ascus.name = "sporulation-maternal-ascus";
-  wallAnatomy(k, ascus);
   const rim = k.ring([0, 0, -0.23], 1, 0.022, k.material("#b6ac94"));
   rim.scale.set(2.36, 2.07, 1);
   const early = meioticEnvelope(k);
@@ -255,18 +244,18 @@ function create() {
     fibers.computeBoundingBox();
     fibers.computeBoundingSphere();
   }
-  const poles = centers.map((c) => k.ball(c, 0.08, gold));
-  poles.forEach((mesh, i) => {
-    mesh.name = `sporulation-spb-${i}`;
+  const poles = centers.map((c, i) => {
+    const pole = k.ball(c, 0.08, gold);
+    pole.name = `sporulation-spb-${i}`;
+    return pole;
   });
-  const polePoints = centers.map(() => new THREE.Vector3()),
+  const polePoints = poles.map((pole) => pole.position),
     poleNormals = centers.map(() => new THREE.Vector3()),
     membraneAnchors = centers.map(() => new THREE.Vector3());
-  const vesicles = Array.from({ length: 12 }, () =>
-    k.ball([0, 0, 0], 0.047, teal),
-  );
-  vesicles.forEach((mesh, i) => {
+  const vesicles = Array.from({ length: 12 }, (_, i) => {
+    const mesh = k.ball([0, 0, 0], 0.047, teal);
     mesh.name = `sporulation-secretory-vesicle-${i}`;
+    return mesh;
   });
   const nutrients = Array.from({ length: 10 }, (_, i) =>
     k.ball(
@@ -337,7 +326,8 @@ function create() {
       // Grow attached cups during MII; wrap the front only once nuclear
       // partition finishes, so the membranes never slice the common NE.
       closure = 0.23 * ease(q, 0.61, 0.76) + 0.77 * ease(q, 0.8, 0.83),
-      mature = ease(q, 0.84, 0.96);
+      attached = 1 - ease(q, 0.7, 0.78),
+      nucleation = ease(q, 0.59, 0.61);
     early.mesh.visible = q < 0.8;
     early.shape(mi, ease(q, 0.68, 0.8), mii);
     // Duplicate and remodel the poles at the end of MI. All spindle ends and
@@ -350,7 +340,6 @@ function create() {
       const x = (i < 2 ? -1 : 1) * poleX,
         y = (i % 2 ? 1 : -1) * poleY;
       early.surfaceAt(x, y, polePoints[i], poleNormals[i]);
-      poles[i].position.copy(polePoints[i]);
       poles[i].visible = q > 0.25 && q < 0.8 && (i % 2 === 0 || q > 0.47);
       const duplicate = i % 2 ? ease(q, 0.47, 0.5) : 1;
       poles[i].scale.setScalar(
@@ -399,8 +388,6 @@ function create() {
             : rose;
       finalNuclei[i].visible = q >= 0.8;
       membranes[i].mesh.visible = q > 0.59 && q < 0.9;
-      const attached = 1 - ease(q, 0.7, 0.78),
-        nucleation = ease(q, 0.59, 0.61);
       const shapeChanged = membranes[i].shape(
         closure,
         membraneAnchors[i],
@@ -432,23 +419,38 @@ function create() {
       walls[i][1].visible = q > 0.86;
       walls[i][2].visible = q >= 0.91;
       walls[i][3].visible = q >= 0.94;
-      matureMat.opacity = 0.1 + 0.28 * mature;
     }
+    const delivery = 0.047 * ease(q, 0.59, 0.62) * (1 - ease(q, 0.79, 0.82));
     for (let i = 0; i < 12; i++) {
-      const c = centers[Math.floor(i / 3)],
+      const carrier = vesicles[i],
+        spore = Math.floor(i / 3),
+        c = centers[spore],
+        lane = i % 3,
         t = (q * 2 + i / 12) % 1;
-      vesicles[i].visible = q > 0.59 && q < 0.82;
-      vesicles[i].scale.setScalar(
-        0.047 *
-          ease(t, 0.02, 0.12) *
-          (1 - ease(t, 0.88, 0.98)) *
-          ease(q, 0.59, 0.62) *
-          (1 - ease(q, 0.79, 0.82)),
+      carrier.visible = q > 0.59 && q < 0.82;
+      carrier.scale.setScalar(
+        delivery * ease(t, 0.02, 0.12) * (1 - ease(t, 0.88, 0.98)),
       );
-      vesicles[i].position.set(
-        c[0] + 0.8 * (1 - t) * Math.cos(i * 2),
-        c[1] + 0.8 * (1 - t) * Math.sin(i * 2),
-        -0.6 - 0.25 * (1 - t),
+      // Approach each moving cup from the maternal cytoplasm. Mirror the
+      // three landing sites on its inward-facing quadrant across both axes.
+      let column = lane * 4;
+      if (c[0] > 0) column = 18 - column;
+      if (c[1] > 0) column = 36 - column;
+      const surface = membranes[spore].mesh.geometry.attributes.position,
+        vertex = 8 * 37 + column;
+      carrier.position.set(
+        THREE.MathUtils.lerp(
+          c[0] * (0.1 + 0.4 * lane),
+          c[0] + surface.getX(vertex),
+          t,
+        ),
+        THREE.MathUtils.lerp(
+          c[1] * (0.9 - 0.4 * lane),
+          c[1] + surface.getY(vertex),
+          t,
+        ),
+        THREE.MathUtils.lerp(-0.88, surface.getZ(vertex), t) -
+          1.5 * carrier.scale.x,
       );
     }
     nutrients.forEach((n) => {
@@ -497,15 +499,7 @@ function create() {
     group,
     update,
     labels,
-    materials: materialInventory(group, [
-      cellMat,
-      nuclearMat,
-      sporeMat,
-      matureMat,
-      teal,
-      rose,
-      gold,
-    ]),
+    materials: materialInventory(group),
     camera: { position: [0, 1.05, 10.5], target: [0, 0, 0] },
   };
 }

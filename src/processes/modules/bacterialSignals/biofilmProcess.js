@@ -158,8 +158,8 @@ export default {
           Number(positions[a][1] >= -1.5) - Number(positions[b][1] >= -1.5) ||
           a - b,
       );
-    const birthParents = positions.map((pos, i) => {
-      if (i < 3 || pos[1] < -1.5) return -1;
+    const nearestCells = positions.map((pos, i) => {
+      if (i < 3) return -1;
       let parent = 0,
         nearest = Infinity;
       for (let j = 0; j < i; j++) {
@@ -187,18 +187,19 @@ export default {
               : 0.5,
     );
     for (let i = 3; i < positions.length; i++)
-      if (birthParents[i] >= 0)
+      if (positions[i][1] >= -1.5)
         birthStarts[i] = Math.max(
           birthStarts[i],
-          birthStarts[birthParents[i]] + 0.06,
+          birthStarts[nearestCells[i]] + 0.06,
         );
     const cells = [],
       flagella = [],
       tethers = [],
       fibers = [],
-      fiberEndpoints = [],
       fiberCurves = [],
-      degradable = [];
+      leavers = positions.map(
+        (_, i) => i === 12 || i === 15 || i === 18 || i === 20,
+      );
     const poreGeometry = new THREE.TorusGeometry(0.026, 0.009, 6, 14);
     const surfaceMaterial = k.material("#adc0a7");
     // Cell surface geometry is immutable; each cell keeps its own meshes and transforms.
@@ -290,20 +291,8 @@ export default {
       stem.name = `Psl-adhesion-tether-${i}`;
       tethers.push(stem);
       if (i > 2) {
-        const from = positions[i];
-        let near = 0,
-          best = Infinity;
-        for (let j = 0; j < i; j++) {
-          const q = positions[j],
-            distance =
-              (q[0] - from[0]) ** 2 +
-              (q[1] - from[1]) ** 2 +
-              (q[2] - from[2]) ** 2;
-          if (distance < best) {
-            best = distance;
-            near = j;
-          }
-        }
+        const from = positions[i],
+          near = nearestCells[i];
         const to = positions[near];
         const mid = [
           (from[0] + to[0]) / 2 + 0.18,
@@ -349,19 +338,12 @@ export default {
             psl,
             f,
           );
-        // Grow each bridge around its own center after both endpoint cells
-        // exist; a stage seek must never reveal an unsupported upper scaffold.
-        const center = new THREE.Vector3(
-          (from[0] + to[0]) / 2,
-          (from[1] + to[1]) / 2,
-          (from[2] + to[2]) / 2,
-        );
-        f.position.copy(center);
-        for (const child of f.children) child.position.sub(center);
+        // Grow out from the older endpoint. A midpoint pivot leaves both
+        // tips floating between cells until the fibre is almost full size.
+        f.position.copy(curve.points[2]);
+        for (const child of f.children) child.position.sub(f.position);
         fibers.push(f);
-        fiberEndpoints.push([i, near]);
         fiberCurves.push(curve);
-        degradable.push(i === 12 || i === 15 || i === 18 || i === 20);
       }
     });
     const basalMatrix = new THREE.Group();
@@ -476,13 +458,14 @@ export default {
       const p = clamp(value),
         cue = parameters.cue !== "none",
         attach = ease(p, 0.05, 0.25),
+        tetherRadius = 0.018 * Math.max(0.001, attach),
         mature = ease(p, 0.32, 0.64),
         release = cue ? ease(p, 0.79, 1) : 0;
       basalMatrix.visible = attach > 0.65;
       for (const i of birthOrder) {
         const pos = positions[i],
           growth = i < 3 ? 1 : ease(p, birthStarts[i], birthStarts[i] + 0.14),
-          leaver = i === 12 || i === 15 || i === 18 || i === 20,
+          leaver = leavers[i],
           r = leaver ? release : 0;
         cells[i].visible = growth > 0;
         cells[i].scale.setScalar(Math.max(0.001, growth));
@@ -496,8 +479,8 @@ export default {
           pos[2],
         );
         if (i >= 3 && growth > 0 && growth < 1) {
-          const parent = birthParents[i];
-          if (parent < 0) {
+          const parent = nearestCells[i];
+          if (pos[1] < -1.5) {
             // The bottom surface of a growing basal cell remains in contact
             // with the deposited Psl footprint (top y = -1.72).
             cells[i].position.y =
@@ -523,19 +506,17 @@ export default {
           cells[i].visible &&
           p > 0.17 &&
           !(leaver && release > 0.05);
-        tethers[i].scale.x = 0.018 * Math.max(0.001, attach);
-        tethers[i].scale.z = 0.018 * Math.max(0.001, attach);
+        tethers[i].scale.x = tethers[i].scale.z = tetherRadius;
       }
       fibers.forEach((f, i) => {
-        const endpoints = fiberEndpoints[i],
-          endpointGrowth = Math.min(
-            cells[endpoints[0]].scale.x,
-            cells[endpoints[1]].scale.x,
-          ),
+        const index = i + 3,
+          neighbor = cells[nearestCells[index]],
+          endpointGrowth = Math.min(cells[index].scale.x, neighbor.scale.x),
           birth =
             clamp((endpointGrowth - 0.75) / 0.2) *
             clamp((mature - (i % 5) * 0.06) / 0.15);
-        f.visible = birth > 0 && !(degradable[i] && release > 0.03);
+        f.visible = birth > 0 && !(leavers[index] && release > 0.03);
+        f.position.copy(release ? fiberCurves[i].points[2] : neighbor.position);
         f.scale.setScalar(Math.max(0.001, birth));
       });
       dnaFibers.forEach(

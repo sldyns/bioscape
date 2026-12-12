@@ -1,5 +1,5 @@
 import { THREE, sceneKit, clamp, ease, bilingual as B } from "../../kit.js";
-import { dynamicTube, moveSegment, rightHandedDuplex } from "./geometry.js";
+import { strandTube, moveSegment, rightHandedDuplex } from "./geometry.js";
 import {
   duplexDetails,
   alphaHelix,
@@ -172,10 +172,10 @@ function create({ rootId = "cell" } = {}) {
   );
   const nucleotideDetail = duplexDetails(k, group, 164, 0.032);
   const strands = [
-    dynamicTube(group, dnaA, 400, 0.038),
-    dynamicTube(group, dnaB, 400, 0.038),
+    strandTube(group, dnaA, 400, 0.038),
+    strandTube(group, dnaB, 400, 0.038),
   ];
-  const site = dynamicTube(group, gold, 30, 0.085);
+  const site = strandTube(group, gold, 30, 0.085);
   const rungs = [];
   for (let i = 0; i < 92; i++)
     rungs.push(k.mesh(k.cylinder, k.material("#b6c7c9")));

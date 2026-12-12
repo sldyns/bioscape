@@ -11,15 +11,7 @@ function create() {
     hydrogenMat = k.material("#d0b478"),
     atpMat = k.material("#c09b5e");
   // Flattened cytosolic compartment, bounded by a yeast cell wall silhouette.
-  const cell = k.ball(
-    [0, 0, -0.9],
-    [4.25, 2.55, 0.7],
-    k.material("#d4c8ac", {
-      transparent: true,
-      opacity: 0.13,
-      depthWrite: false,
-    }),
-  );
+  wallAnatomy(k, [0, 0, -0.9], [4.25, 2.55, 0.7]);
   const outline = k.ring([0, 0, -0.65], 1, 0.013, k.material("#b9ae93"));
   outline.scale.set(4.25, 2.55, 1);
   const pdc = new THREE.Group(),
@@ -27,7 +19,6 @@ function create() {
   group.add(pdc, adh);
   pdc.position.set(0.0, 0, -0.22);
   adh.position.set(2.0, 0, -0.22);
-  wallAnatomy(k, cell);
   proteinPocket(k, pdc, "#baa888");
   proteinPocket(k, adh, "#acb4a3");
   pdc.name = "fermentation-pdc";

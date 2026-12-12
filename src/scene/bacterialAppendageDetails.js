@@ -3,6 +3,9 @@ import { V, TAU, ball, tube, addMesh, setHit } from "./specimenGeometry";
 import { wall } from "./structuralGeometry";
 import { perforatedWall } from "./plantWallDetails";
 
+function domainGeometry() {
+  return new T.SphereGeometry(1, 32, 24);
+}
 function pilusRod(count = 45) {
   const g = new T.Group();
   for (let i = 0; i < count; i++) {
@@ -16,18 +19,21 @@ function pilusRod(count = 45) {
       "pilusRod",
     );
     sub.rotation.y = -a;
-    if (i % 2 === 0)
+    if (i % 2 === 0) {
+      // Keep the diagonal relief on the rotated ellipsoid.
+      sub.updateMatrix();
       tube(
         g,
-        [
-          [0.14 * Math.cos(a - 0.4), y - 0.05, 0.14 * Math.sin(a - 0.4)],
-          [0.19 * Math.cos(a), y, 0.19 * Math.sin(a)],
-          [0.14 * Math.cos(a + 0.4), y + 0.05, 0.14 * Math.sin(a + 0.4)],
-        ],
+        [-1, 0, 1].map((k) =>
+          V(1, 0.8 * k, 0.68 * k)
+            .normalize()
+            .applyMatrix4(sub.matrix),
+        ),
         0.01,
         "#879e89",
         "pilusRod",
       );
+    }
   }
   g.userData.landmarks = [
     {
@@ -46,24 +52,26 @@ function pilusTip() {
     [[0.04, 0.12, 0], [0.13, 0.19, 0.105], "#a6b797"],
     [[0.04, 0.45, 0], [0.17, 0.2, 0.14], "#c1b796"],
   ]) {
-    ball(g, p, s, c, "pilusTip");
-    for (let j = 0; j < 4; j++)
+    const lobe = ball(g, p, s, c, "pilusTip");
+    lobe.updateMatrix();
+    for (const z of [-0.48, -0.16, 0.16, 0.48]) {
+      const r = Math.sqrt(1 - z * z);
       tube(
         g,
         Array.from({ length: 16 }, (_, i) => {
           const t = (i / 15) * Math.PI;
-          return V(
-            p[0] + s[0] * Math.sin(t),
-            p[1] + s[1] * Math.cos(t),
-            p[2] + s[2] * (j - 1.5) * 0.32,
+          return V(r * Math.sin(t), r * Math.cos(t), z).applyMatrix4(
+            lobe.matrix,
           );
         }),
         0.009,
         "#92a18b",
         "pilusTip",
       );
+    }
   }
-  ball(g, [0.04, 0.69, 0.02], [0.04, 0.04, 0.04], "#b6a0bd", "pilusTip");
+  const tip = [0.04, 0.68, 0.02];
+  ball(g, tip, [0.04, 0.04, 0.04], "#b6a0bd", "pilusTip");
   g.userData.landmarks = [
     {
       zh: "FimH黏附结构域",
@@ -78,7 +86,7 @@ function pilusTip() {
     {
       zh: "甘露糖结合端",
       en: "Mannose-binding end",
-      position: [0.04, 0.69, 0.02],
+      position: tip,
     },
   ];
   return g;
@@ -107,37 +115,47 @@ export function typeOnePilus() {
   return g;
 }
 // Protein-domain packing leaves a genuine central channel; no solid core tube.
-function axialTube(points, id, { rows = 40, radius = 0.15, cap = true } = {}) {
+function axialTube(
+  points,
+  id,
+  rows,
+  radius,
+  geometry = domainGeometry(),
+  cap = true,
+) {
   const g = new T.Group(),
+    radial = V(),
+    up = V(0, 1, 0),
     curve = new T.CatmullRomCurve3(points),
     frames = curve.computeFrenetFrames(rows, false);
   for (let i = 0; i <= rows; i++) {
     const p = curve.getPointAt(i / rows);
     for (let k = 0; k < 11; k++) {
       const a = (k * TAU) / 11 + i * 0.13;
-      const radial = frames.normals[i]
-        .clone()
+      radial
+        .copy(frames.normals[i])
         .multiplyScalar(Math.cos(a))
         .addScaledVector(frames.binormals[i], Math.sin(a));
-      const m = ball(
+      const m = addMesh(
         g,
-        p.clone().addScaledVector(radial, radius).toArray(),
-        [radius * 0.4, radius * 0.43, radius * 0.37],
+        geometry ?? domainGeometry(),
         k % 3 ? "#9eb095" : "#b5c09e",
         id,
       );
-      m.quaternion.setFromUnitVectors(V(0, 1, 0), frames.tangents[i]);
+      m.position.copy(p).addScaledVector(radial, radius);
+      m.scale.set(radius * 0.4, radius * 0.43, radius * 0.37);
+      m.quaternion.setFromUnitVectors(up, frames.tangents[i]);
       if (cap && radial.z > 0.15) m.userData.cap = true;
     }
   }
   return g;
 }
-export function flagellarHook() {
+export function flagellarHook(geometry) {
   const p = Array.from({ length: 40 }, (_, i) => {
     const a = (i / 39) * 1.4;
     return V(0.4 * (1 - Math.cos(a)), 0.4 * Math.sin(a), 0);
   });
-  const g = axialTube(p, "flagellarHook", { rows: 18, radius: 0.075 });
+  const g = axialTube(p, "flagellarHook", 18, 0.075, geometry);
   g.userData.landmarks = [
     {
       zh: "弯钩 · 传递转矩的柔性接头",
@@ -160,7 +178,7 @@ export function filamentDetail() {
       0.08 * Math.cos((i / 79) * Math.PI * 1.2),
     ),
   );
-  const g = axialTube(points, "flagellarFilament", { rows: 40, radius: 0.17 });
+  const g = axialTube(points, "flagellarFilament", 40, 0.17);
   g.userData.landmarks = [
     {
       zh: "11条原丝（所选典型结构）",
@@ -182,7 +200,6 @@ function annulus(g, r, t, h, y, c, id) {
   const cap = wall(g, r, t, h, Math.PI * 1.84, Math.PI * 2.16, c, id);
   cap.position.y = y;
   cap.userData.cap = true;
-  return body;
 }
 function rotor(g) {
   annulus(g, 0.35, 0.085, 0.22, -0.49, "#9cb2a1", "motorRotor");
@@ -311,7 +328,10 @@ export function flagellumAssembly({ context = true } = {}) {
   motor.rotation.set(0, 0, 0);
   setHit(motor, "flagellarMotor");
   g.add(motor);
-  const hook = flagellarHook();
+  // The overview omits context and bends each domain independently.
+  // Only the static assembly shares a sphere across the hook and filament.
+  const geometry = context ? domainGeometry() : null,
+    hook = flagellarHook(geometry);
   hook.position.y = 0.66;
   g.add(hook);
   const start = V(0.4 * (1 - Math.cos(1.4)), 0.66 + 0.4 * Math.sin(1.4), 0),
@@ -324,25 +344,17 @@ export function flagellumAssembly({ context = true } = {}) {
   for (let i = 0; i <= 160; i++) {
     const t = i / 160;
     points.push(
-      start
-        .clone()
-        .add(
-          V(
-            0.21 * Math.sin(t * winding),
-            t * 1.8,
-            0.21 * (Math.cos(t * winding) - 1),
-          ),
-        )
+      V(
+        0.21 * Math.sin(t * winding),
+        t * 1.8,
+        0.21 * (Math.cos(t * winding) - 1),
+      )
+        .add(start)
         // Match the hook's exit tangent, then smoothly recover the helix.
         .addScaledVector(joinCorrection, t * (1 - t) ** 6),
     );
   }
-  const f = axialTube(points, "flagellarFilament", {
-    rows: 100,
-    radius: 0.072,
-    cap: false,
-  });
-  g.add(f);
+  g.add(axialTube(points, "flagellarFilament", 100, 0.072, geometry, false));
   g.userData.partAnchors = {
     flagellarMotor: [-0.22, -0.1, 0.22],
     flagellarHook: [0.18, 0.96, 0.1],
@@ -379,32 +391,34 @@ export function overviewFlagellum({
   g.rotation.set(0, 0, 0);
   g.updateMatrixWorld(true);
   const point = V();
-  g.traverse((mesh) => {
-    if (!mesh.isMesh) return;
-    // This freshly constructed overview owns these geometries. Bake every
-    // child transform before bending; the hollow axial channel stays open.
-    mesh.geometry.applyMatrix4(mesh.matrixWorld);
-    const positions = mesh.geometry.attributes.position;
+  g.traverse((object) => {
+    // matrixWorld already contains the assembled transform. Bake positions
+    // directly, then compute normals once on the bent surface.
+    object.position.set(0, 0, 0);
+    object.rotation.set(0, 0, 0);
+    object.scale.set(1, 1, 1);
+    if (!object.isMesh) return;
+    const geometry = object.geometry,
+      positions = geometry.attributes.position;
+    positions.applyMatrix4(object.matrixWorld);
     for (let i = 0; i < positions.count; i++) {
       capPoint(point.fromBufferAttribute(positions, i));
       positions.setXYZ(i, point.x, point.y, point.z);
     }
     positions.needsUpdate = true;
-    mesh.geometry.computeVertexNormals();
-    mesh.geometry.computeBoundingBox();
-    mesh.geometry.computeBoundingSphere();
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
   });
-  g.traverse((object) => {
-    object.position.set(0, 0, 0);
-    object.rotation.set(0, 0, 0);
-    object.scale.set(1, 1, 1);
-  });
-  g.userData.partAnchors = Object.fromEntries(
-    Object.entries(g.userData.partAnchors).map(([id, p]) => [
-      id,
-      capPoint(V(...p)).toArray(),
-    ]),
-  );
+  for (const p of Object.values(g.userData.partAnchors))
+    capPoint(point.fromArray(p)).toArray(p);
+  return g;
+}
+function motorPart(build, landmarks) {
+  const g = new T.Group();
+  build(g);
+  g.userData.landmarks = landmarks;
+  g.rotation.set(0.28, -0.4, 0);
   return g;
 }
 export function bacterialAppendageDetail(id) {
@@ -415,52 +429,45 @@ export function bacterialAppendageDetail(id) {
   if (id === "flagellarFilament") return filamentDetail();
   if (id === "flagellarHook") return flagellarHook();
   if (id === "flagellarMotor") return motorAssembly();
-  if (["motorRotor", "motorBushing", "motorStator"].includes(id)) {
-    const g = new T.Group();
-    ({ motorRotor: rotor, motorBushing: bushings, motorStator: stators })[id](
-      g,
-    );
-    g.userData.landmarks = {
-      motorRotor: [
-        {
-          zh: "MS环 · 细胞膜位置",
-          en: "MS ring · Cytoplasmic membrane",
-          position: [0.26, -0.23, 0],
-        },
-        {
-          zh: "C环 · 细胞质侧",
-          en: "C ring · Cytoplasmic side",
-          position: [0.32, -0.5, 0.12],
-        },
-      ],
-      motorBushing: [
-        {
-          zh: "L环 · 外膜处",
-          en: "L ring · Outer membrane",
-          position: [0.17, 0.51, 0],
-        },
-        {
-          zh: "P环 · 肽聚糖处",
-          en: "P ring · Peptidoglycan",
-          position: [0.17, 0.18, 0],
-        },
-        { zh: "杆内通道", en: "Axial rod channel", position: [0, 0.665, 0] },
-      ],
-      motorStator: [
-        {
-          zh: "膜内离子驱动部件（示意）",
-          en: "Membrane ion-driven unit (schematic)",
-          position: [0.4, -0.23, 0.04],
-        },
-        {
-          zh: "朝周质的锚定部分",
-          en: "Periplasm-facing anchor",
-          position: [0.41, 0.15, 0],
-        },
-      ],
-    }[id];
-    g.rotation.set(0.28, -0.4, 0);
-    return g;
-  }
+  if (id === "motorRotor")
+    return motorPart(rotor, [
+      {
+        zh: "MS环 · 细胞膜位置",
+        en: "MS ring · Cytoplasmic membrane",
+        position: [0.26, -0.23, 0],
+      },
+      {
+        zh: "C环 · 细胞质侧",
+        en: "C ring · Cytoplasmic side",
+        position: [0.32, -0.5, 0.12],
+      },
+    ]);
+  if (id === "motorBushing")
+    return motorPart(bushings, [
+      {
+        zh: "L环 · 外膜处",
+        en: "L ring · Outer membrane",
+        position: [0.17, 0.51, 0],
+      },
+      {
+        zh: "P环 · 肽聚糖处",
+        en: "P ring · Peptidoglycan",
+        position: [0.17, 0.18, 0],
+      },
+      { zh: "杆内通道", en: "Axial rod channel", position: [0, 0.665, 0] },
+    ]);
+  if (id === "motorStator")
+    return motorPart(stators, [
+      {
+        zh: "膜内离子驱动部件（示意）",
+        en: "Membrane ion-driven unit (schematic)",
+        position: [0.4, -0.23, 0.04],
+      },
+      {
+        zh: "朝周质的锚定部分",
+        en: "Periplasm-facing anchor",
+        position: [0.41, 0.15, 0],
+      },
+    ]);
   return null;
 }

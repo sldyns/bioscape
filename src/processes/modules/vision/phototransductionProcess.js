@@ -230,11 +230,11 @@ function create() {
   for (let i = 0; i < 3; i++) {
     const pair = new THREE.Group();
     pair.name = "relative-voltage-charge-pair";
-    pair.position.set(-0.47 + 0.33 * i, -0.79, 0);
+    pair.position.set(-1.06, -0.52 - 0.31 * i, 0);
     plasma.add(pair);
-    k.segment([-0.077, 0, -0.145], [0.077, 0, -0.145], 0.021, negative, pair);
-    k.segment([-0.077, 0, 0.145], [0.077, 0, 0.145], 0.021, positive, pair);
-    k.segment([0, -0.077, 0.145], [0, 0.077, 0.145], 0.021, positive, pair);
+    k.segment([-0.077, 0, -0.2], [0.077, 0, -0.2], 0.021, negative, pair);
+    k.segment([-0.077, 0, 0.2], [0.077, 0, 0.2], 0.021, positive, pair);
+    k.segment([0, -0.077, 0.2], [0, 0.077, 0.2], 0.021, positive, pair);
     chargeMarkers.push(pair);
   }
   const sodium = k.material("#5897aa"),
@@ -359,7 +359,7 @@ function create() {
       const amount =
         i === 0 ? 1 : ease(hyper, (i - 1) * 0.37, 0.53 + (i - 1) * 0.37);
       chargeMarkers[i].visible = amount > 0;
-      chargeMarkers[i].scale.setScalar(amount);
+      chargeMarkers[i].scale.set(amount, amount, 1);
     }
     labels[0].active = p < 0.17;
     labels[1].active = p < 0.13;
@@ -380,7 +380,7 @@ function create() {
     anchorVertex(4, pde.children[2]);
     anchorVertex(5, substrates[0].phosphate);
     anchorVertex(6, channelAnchor);
-    anchor(7, chargeMarkers[0], 0, 0.021, -0.145);
+    anchor(7, chargeMarkers[0], 0, 0.021, -0.2);
     anchorVertex(8, cyclase.children[1]);
     Object.assign(state, {
       illumination: settings.illumination,

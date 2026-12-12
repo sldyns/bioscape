@@ -48,7 +48,8 @@ function create() {
   for (let i = 0; i < 4; i++)
     for (const side of [-1, 1]) {
       const m = chromatid(k, chrom);
-      sisters.push({ m, side, x: (i - 1.5) * 0.56 });
+      const kinetochore = m.getObjectByName("Kinetochore attachment domain");
+      sisters.push({ m, side, x: (i - 1.5) * 0.56, kinetochore });
     }
   // Open-front envelopes expose the chromatin inside each daughter nucleus.
   // Their cut edges are paired membranes, not extra enclosing compartments.
@@ -97,7 +98,7 @@ function create() {
       domain.rotation.z = (i % 2 ? -1 : 1) * 0.08;
       domain.scale.y = 0.9 + (i % 3) * 0.05;
     }
-    return { side, m, chromatin };
+    return { m, chromatin };
   });
   const spindles = sisters.map(({ side }) => {
     const m = k.segment([0, side * 2.1, -0.18], [0, 0, 0.15], 0.018, micro);
@@ -162,11 +163,11 @@ function create() {
         wall,
       );
   const labels = [
-    k.label([-2.3, 2.96, 0.5], "亲代细胞壁", "Parental cell wall", 2),
+    k.label([-2.5, 2, 0.9], "亲代细胞壁", "Parental cell wall", 2),
     k.label([0.2, 1.65, 0.75], "已复制的染色体", "Duplicated chromosomes", 2),
     k.label([1.4, 0.88, 0.9], "成膜体微管", "Phragmoplast microtubules", 2),
     k.label(
-      [0, -0.3, 1.05],
+      [0, 0.095, 0],
       "囊泡融合形成细胞板",
       "Vesicle fusion builds the cell plate",
       3,
@@ -187,8 +188,9 @@ function create() {
       growth = ease(p, 0.39, 0.88),
       radius = 0.12 + 2.24 * growth + 0.08 * ease(p, 0.86, 0.9),
       depth = 0.09 + 0.81 * growth;
-    const decondensation = ease(p, 0.65, 0.84);
-    sisters.forEach(({ m, side, x }) => {
+    const decondensation = ease(p, 0.65, 0.84),
+      envelope = ease(p, 0.31, 0.48);
+    sisters.forEach(({ m, side, x, kinetochore }, i) => {
       m.position.set(
         x + side * 0.12 * (1 - separation),
         side * (0.07 + 1.53 * separation),
@@ -201,35 +203,25 @@ function create() {
         1 - 0.2 * decondensation,
         1 - 0.96 * decondensation,
       );
-    });
-    nuclei.forEach(({ m, side, chromatin }) => {
-      m.visible = p >= 0.31;
-      m.scale.set(
-        1.16 * ease(p, 0.31, 0.48),
-        0.68 * ease(p, 0.31, 0.48),
-        0.54 * ease(p, 0.31, 0.48),
-      );
-      m.position.y = side * 1.6;
-      chromatin.visible = p > 0.65;
-      chromatin.scale.set(
-        Math.max(0.001, decondensation),
-        0.8 + 0.2 * decondensation,
-        Math.max(0.001, decondensation),
-      );
-    });
-    sisters.forEach(({ m }, i) => {
       m.updateMatrix();
-      const kinetochore = m.children.find(
-        (n) => n.name === "Kinetochore attachment domain",
-      );
       target.copy(kinetochore.position).applyMatrix4(m.matrix);
-      a.set(0, sisters[i].side * 2.1, -0.18);
+      a.set(0, side * 2.1, -0.18);
       const fiber = spindles[i];
       fiber.position.copy(a).add(target).multiplyScalar(0.5);
       direction.copy(target).sub(a);
       fiber.scale.set(0.018, direction.length(), 0.018);
       fiber.quaternion.setFromUnitVectors(up, direction.normalize());
       fiber.visible = p < 0.37;
+    });
+    nuclei.forEach(({ m, chromatin }) => {
+      m.visible = p >= 0.31;
+      m.scale.set(1.16 * envelope, 0.68 * envelope, 0.54 * envelope);
+      chromatin.visible = p > 0.65;
+      // Uncoil at each chromatid's location, keeping the four domains apart.
+      chromatin.position.z = (0.15 / 0.54) * (1 - decondensation);
+      chromatin.scale.y = 0.8 + 0.2 * decondensation;
+      for (const domain of chromatin.children)
+        domain.scale.x = domain.scale.z = Math.max(0.001, decondensation);
     });
     plate.visible = p >= 0.62;
     plate.scale.set(
@@ -248,14 +240,17 @@ function create() {
       m.scale.set(1, 1 - 0.7 * ease(p, 0.87, 0.93), 1);
     });
     let fusionCount = 0;
+    const transport = phase(Math.min(p, 0.82), 0.3, 0.9) * 3,
+      settling = ease(p, 0.82, 0.9),
+      delivering = p >= 0.3 && p < 0.9;
     vesicles.forEach(({ m, margin, side, offset }) => {
-      const cycle = (phase(Math.min(p, 0.82), 0.3, 0.9) * 3 + offset) % 1;
-      const t = p < 0.82 ? cycle : cycle + (1 - cycle) * ease(p, 0.82, 0.9);
+      const cycle = (transport + offset) % 1;
+      const t = cycle + (1 - cycle) * settling;
       const [x, z] = margin;
       const y = side * (1.1 - 1.1 * t);
       m.position.set(x, y, z);
-      m.visible = p >= 0.3 && p < 0.9 && t < 0.72;
-      if (p >= 0.3 && p < 0.9 && t >= 0.72) {
+      m.visible = delivering && t < 0.72;
+      if (delivering && t >= 0.72) {
         // The connected vesicle settles into the growing sheet before reuse.
         // Its lumen is already continuous; the outer rim cannot lose a whole
         // vesicle-radius bulge instantaneously at a modulo boundary.
@@ -359,12 +354,10 @@ function create() {
     labels[2].active = p >= 0.3 && p < 0.93;
     labels[3].active = p >= 0.3;
     labels[4].active = p >= 0.48;
-    labels[0].position.splice(0, 3, -2.5, 2, 0.9);
     anchorLabel(labels[1], sisters[5].m.children[0], group);
     // Front margin: angle pi/2, upper array. The rightmost array enters the
     // parental wall as the plate joins it, hiding its tubulin anchor.
     anchorLabel(labels[2], arrays[13].m.children[0], group);
-    labels[3].position.splice(0, 3, 0, 0.095, 0);
     anchorLabel(labels[4], nuclei[0].m, group);
     group.userData = {
       mechanism: "phragmoplast-guided centrifugal cell plate",

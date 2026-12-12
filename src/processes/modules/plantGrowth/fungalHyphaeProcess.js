@@ -76,7 +76,7 @@ function create() {
     wallMatrix,
   );
   middleCap.rotation.z = -Math.PI / 2;
-  const cutRails = [];
+  const shaft = [outer, inner, middle];
   for (const y of [-0.77, -0.735, -0.69, 0.69, 0.735, 0.77]) {
     const m = k.segment(
       [0, y, 0],
@@ -84,7 +84,7 @@ function create() {
       0.014,
       Math.abs(y) > 0.75 ? chitin : actin,
     );
-    cutRails.push(m);
+    shaft.push(m);
   }
   const septalPoreLiner = new THREE.CylinderGeometry(
     0.19,
@@ -187,38 +187,46 @@ function create() {
   }
   // Cohorts receive released lumen material and stay on the expanding wall.
   // Shared geometry retains the strand detail without duplicating GPU buffers.
-  const cohortGeometry = [];
-  for (let strand = 0; strand < 3; strand++) {
-    const pts = [];
+  function strandGeometry(radius, length, thickness, turns) {
+    const points = [];
     for (let j = 0; j <= 20; j++) {
-      const t = j / 20;
-      pts.push(
+      const t = j / 20,
+        angle = t * Math.PI * 2 * turns;
+      points.push(
         new THREE.Vector3(
-          0.012 * Math.sin(t * Math.PI * 6 + strand),
-          -0.045 + t * 0.09,
-          0.012 * Math.cos(t * Math.PI * 6 + strand),
+          radius * Math.sin(angle),
+          length * (t - 0.5),
+          radius * Math.cos(angle),
         ),
       );
     }
-    cohortGeometry.push(
-      new THREE.TubeGeometry(
-        new THREE.CatmullRomCurve3(pts),
-        24,
-        0.009,
-        8,
-        false,
-      ),
+    return new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3(points),
+      24,
+      thickness,
+      8,
     );
+  }
+  // Three equally spaced strands share a centerline and keep enough pitch
+  // for adjacent turns to clear one another.
+  const cohortGeometry = strandGeometry(0.012, 0.09, 0.009, 1),
+    depositGeometry = strandGeometry(0.02, 0.17, 0.012, 1.5);
+  function bundle(geometry, name) {
+    const g = new THREE.Group();
+    group.add(g);
+    g.name = name;
+    for (let n = 0; n < 3; n++)
+      k.mesh(geometry, chitin, [0, 0, 0], g).rotation.y = (n * Math.PI * 2) / 3;
+    return g;
   }
   const deliveredCohorts = [];
   for (let i = 0; i < 20; i++)
     for (let cycle = 0; cycle < 3; cycle++) {
-      const g = new THREE.Group();
-      group.add(g);
-      g.name = "Delivered wall matrix cohort";
-      for (const geometry of cohortGeometry)
-        k.mesh(geometry, chitin, [0, 0, 0], g);
-      deliveredCohorts.push({ m: g, index: i, cycle });
+      deliveredCohorts.push({
+        m: bundle(cohortGeometry, "Delivered wall matrix cohort"),
+        index: i,
+        cycle,
+      });
     }
   const synthaseAxis = new THREE.Vector3(1, 0, 0),
     synthaseDepth = -0.2,
@@ -242,26 +250,16 @@ function create() {
       k.ball([-0.02, (n - 1) * 0.055, 0.015], [0.065, 0.032, 0.075], actin, m);
     k.ball([-0.085, 0, 0], [0.055, 0.08, 0.07], actin, m);
     synthases.push({ m, normal });
-    const d = new THREE.Group();
-    group.add(d);
-    d.name = "Extracellular wall polymer bundle";
-    for (let n = 0; n < 3; n++) {
-      const pts = [];
-      for (let j = 0; j <= 20; j++) {
-        const t = j / 20;
-        pts.push([
-          0.02 * Math.sin(t * Math.PI * 6 + n),
-          -0.085 + t * 0.17,
-          0.02 * Math.cos(t * Math.PI * 6 + n),
-        ]);
-      }
-      k.tube(pts, 0.012, chitin, d, 24);
-    }
+    // The cut wall occupies z <= 0. Stagger neighboring bundles in depth
+    // so close birth positions do not put two strands through each other.
+    const d = bundle(depositGeometry, "Extracellular wall polymer bundle"),
+      z = -0.1 - (i % 3) * 0.09;
+    d.position.z = z;
+    d.rotation.z = Math.PI / 2;
     deposits.push({
       m: d,
-      theta,
       birth: 0.3 + (i / 14) * 0.6,
-      side: i % 2 ? -1 : 1,
+      height: Math.sqrt(0.786 ** 2 - z ** 2),
     });
   }
   const arrow = new THREE.ArrowHelper(
@@ -275,7 +273,7 @@ function create() {
   group.add(arrow);
   const labels = [
     k.label(
-      [-2.4, 1.26, 0.5],
+      [-2.4, 0.77, 0],
       "粗糙脉孢菌 · 有隔菌丝",
       "Neurospora crassa · septate hypha",
       3,
@@ -294,7 +292,7 @@ function create() {
       3,
     ),
     k.label(
-      [-1.2, -1.45, 0.2],
+      [0, -1.2, 0],
       "膨压推动可延展的顶端壁",
       "Turgor expands the yielding tip wall",
       2,
@@ -311,15 +309,11 @@ function create() {
       extension = ease(p, 0.28, 1) * 1.65 * delivery,
       tip = 1.15 + extension,
       length = tip + 3.3;
-    [outer, inner, middle].forEach((m) => {
+    shaft.forEach((m) => {
       m.position.x = (tip - 3.3) / 2;
       m.scale.y = length;
     });
     cap.position.x = memCap.position.x = middleCap.position.x = tip;
-    cutRails.forEach((m) => {
-      m.position.x = (tip - 3.3) / 2;
-      m.scale.y = length;
-    });
     spk.position.set(tip - 0.27, 0, 0);
     spk.scale.setScalar(0.65 + 0.35 * delivery);
     fusionCount = 0;
@@ -404,16 +398,15 @@ function create() {
       m.position.set(tip + 0.69 * normal.x, 0.69 * normal.y, 0.69 * normal.z);
       m.visible = p >= 0.18;
     });
-    deposits.forEach(({ m, birth, side }, i) => {
-      const birthTip = 1.15 + ease(birth, 0.28, 1) * 1.65 * delivery;
-      m.position.set(birthTip, side * 0.766, 0.13);
+    deposits.forEach(({ m, birth, height }, i) => {
+      const side = (active ? i % 2 : i % 8) ? -1 : 1;
+      m.position.x = 1.15 + ease(birth, 0.28, 1) * 1.65 * delivery;
+      m.position.y = side * height;
       m.visible = p >= birth && (active || i % 4 === 0);
-      m.scale.set(1, 1, 1);
-      m.rotation.z = (side * Math.PI) / 2;
+      m.scale.setScalar(ease(p, birth, birth + 0.035));
     });
     arrow.position.x = tip - 0.7;
     arrow.visible = p >= 0.3;
-    labels[0].position.splice(0, 3, -2.4, 0.77, 0);
     anchorLabel(labels[1], septa[1], group);
     anchorLabel(labels[2], spk.children[0], group);
     labels[3].active = p >= 0.18;
@@ -445,7 +438,7 @@ function create() {
       }
       anchorLabel(labels[3], memCap, group, nearest);
     } else anchorLabel(labels[3], synthases[7].m.children[0], group);
-    labels[4].position.splice(0, 3, arrow.position.x + 0.85, -1.2, 0);
+    labels[4].position[0] = arrow.position.x + 0.85;
     labels[4].active = p >= 0.3;
     group.userData = {
       mechanism: "Spitzenkorper-mediated polarized hyphal tip growth",

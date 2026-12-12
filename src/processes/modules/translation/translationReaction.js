@@ -78,11 +78,10 @@ function tRNA(k, parent, material, name) {
     }
     for (let i = 0; i < chain.points.length; i++)
       curve.getPoint(i / (chain.points.length - 1), chain.points[i]);
-    chain.commit();
     tip.position.copy(end);
     anticodon.position.set(x, y, 0.09);
   }
-  return { body, tip, anticodon, set };
+  return { body, set, commit: chain.commit };
 }
 
 export function createTranslation({ rootId = "cell" } = {}) {
@@ -240,7 +239,7 @@ export function createTranslation({ rootId = "cell" } = {}) {
   labels[1].compactText = { zh: "核糖体内反应示意", en: "Reaction inside 80S" };
   const path = mRNABackbone.geometry.parameters.path;
   const sites = Array.from({ length: 3 }, () => new THREE.Vector3());
-  let lastTrans;
+  let lastTrans, lastDock, lastApproach, lastExit;
   const updateLabelAnchors = labelAnchors([
     [labels[0], reference],
     [labels[2], ptc],
@@ -260,6 +259,7 @@ export function createTranslation({ rootId = "cell" } = {}) {
   function update(progress) {
     const p = clamp(progress),
       dock = ease(p, 0.1, 0.28),
+      approach = ease(p, 0.28, 0.41),
       trans = ease(p, 0.53, 0.68),
       exit = ease(p, 0.68, 0.81),
       release = ease(p, 0.86, 0.98),
@@ -267,14 +267,25 @@ export function createTranslation({ rootId = "cell" } = {}) {
     const transferred = p >= 0.41,
       hydrolyzed = p >= 0.86;
     mRNA.position.x = -1.35 * trans;
-    pTip.set(-1.35 * trans - 1.35 * exit, 1 - 0.7 * exit, 0.0);
-    aTip.set(
-      0.45 * (1 - trans) + 1.6 * (1 - dock),
-      0.98 + 0.32 * (1 - dock) + 0.02 * trans,
-      0,
-    );
-    pRNA.set(-1.35 * trans - 1.35 * exit, pTip, exit);
-    aRNA.set(1.35 * (1 - trans) + 1.6 * (1 - dock), aTip);
+    if (trans !== lastTrans || exit !== lastExit) {
+      pTip.set(mRNA.position.x - 1.35 * exit, 1 - 0.7 * exit, 0);
+      pRNA.set(pTip.x, pTip, exit);
+      lastExit = exit;
+    }
+    if (trans !== lastTrans || dock !== lastDock || approach !== lastApproach) {
+      // The acceptor end bends inward while the anticodon stays on its codon.
+      aTip.set(
+        (0.45 - 0.15 * approach) * (1 - trans) + 1.6 * (1 - dock),
+        0.98 + 0.32 * (1 - dock) + 0.02 * trans,
+        0,
+      );
+      aRNA.set(1.35 * (1 - trans) + 1.6 * (1 - dock), aTip);
+      lastDock = dock;
+      lastApproach = approach;
+    }
+    // Always restore the actual backbone, even on a seek to the current pose.
+    pRNA.commit();
+    aRNA.commit();
     pRNA.body.visible = p < 0.81;
     // Hold the post-release complex: recycling is outside this animation.
     aRNA.body.visible = true;
@@ -291,12 +302,11 @@ export function createTranslation({ rootId = "cell" } = {}) {
       peptide.points[i].x += 0.45 * drift;
     }
     peptide.commit();
-    aa.position.copy(aTip);
-    aa.position.y += 0.2;
-    if (transferred) {
-      aa.position.x = 0.45 * (1 - trans) + 0.45 * drift;
-      aa.position.y = 1.18 + 1.6 * release;
-    }
+    aa.position.set(
+      aTip.x - 0.18 * approach * (1 - trans) + 0.45 * drift,
+      1.18 + 0.32 * (1 - dock) + 1.6 * release,
+      0,
+    );
     pEster.set(pTip, peptide.points[0]);
     pEster.mesh.visible = !transferred;
     aEster.set(aTip, aa.position);

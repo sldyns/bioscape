@@ -144,21 +144,19 @@ export default {
       beads = [],
       intronBases = [],
       n = 46,
-      a = new THREE.Vector3(),
-      z = new THREE.Vector3(),
+      normal = new THREE.Vector3(),
       d = new THREE.Vector3(),
       up = new THREE.Vector3(0, 1, 0);
     for (let i = 0; i < n; i++) {
       segs.push(k.segment([0, 0, 0], [0, 1, 0], 0.068, ochre, intron));
       segs[i].name = `intron-backbone-${i}`;
       beads.push(k.mesh(sugarGeometry, ochre, [0, 0, 0], intron));
-      if (i % 2 === 0)
-        intronBases.push({
-          i,
-          mesh: k.mesh(baseGeometry, baseMaterial, [0, 0, 0], intron),
-        });
+      if (i % 2 === 0) {
+        const base = k.mesh(baseGeometry, baseMaterial, [0, 0, 0], intron);
+        base.name = `intron-base-${i}`;
+        intronBases.push(base);
+      }
     }
-    for (const item of intronBases) item.mesh.name = `intron-base-${item.i}`;
     const pts = Array.from({ length: n + 1 }, () => new THREE.Vector3());
     const branchIndex = 38;
     // These material-coordinate shapes are fixed. Keep their full-precision
@@ -267,35 +265,28 @@ export default {
     );
     const tailPieces = [],
       tailNucleotides = [];
-    for (let i = 0; i < 20; i++) {
-      const x = i * 0.13;
+    let previous = [0, 0, 0];
+    tail.position.set(1, 0, 0);
+    for (let i = 1; i <= 20; i++) {
+      const end = [
+        i * 0.13,
+        0.13 * Math.sin(i * 0.65),
+        0.15 * (Math.cos(i * 0.65) - 1),
+      ];
       const nucleotide = new THREE.Group();
       tail.add(nucleotide);
       tailNucleotides.push(nucleotide);
       // The retained RNA end starts the first bond; each newly added nucleotide
       // belongs at that bond's far end, including the final 3′ nucleotide.
-      nucleotide.position.set(
-        x + 0.13,
-        0.13 * Math.sin((i + 1) * 0.65),
-        0.15 * (Math.cos((i + 1) * 0.65) - 1),
-      );
+      nucleotide.position.fromArray(end);
+      // Continue the staggered plate layout of exon 2.
+      if (i % 2 === 0) nucleotide.rotation.z = Math.PI;
       k.mesh(sugarGeometry, gold, [0, 0, 0], nucleotide);
       k.segment([0, 0, 0], [0, 0.14, 0], 0.022, gold, nucleotide);
       k.mesh(baseGeometry, baseMaterial, [0, 0.2, 0], nucleotide);
 
-      tailPieces.push(
-        k.segment(
-          [x, 0.13 * Math.sin(i * 0.65), 0.15 * (Math.cos(i * 0.65) - 1)],
-          [
-            x + 0.13,
-            0.13 * Math.sin((i + 1) * 0.65),
-            0.15 * (Math.cos((i + 1) * 0.65) - 1),
-          ],
-          0.061,
-          gold,
-          tail,
-        ),
-      );
+      tailPieces.push(k.segment(previous, end, 0.061, gold, tail));
+      previous = end;
     }
     const labels = [
       k.label([-3.25, -0.58, 0], "5′ 帽", "5′ cap", 2),
@@ -358,33 +349,29 @@ export default {
         );
       }
       for (let i = 0; i < n; i++) {
-        a.copy(pts[i]);
-        z.copy(pts[i + 1]);
-        d.copy(z).sub(a);
+        const a = pts[i],
+          z = pts[i + 1],
+          length = d.subVectors(z, a).length();
         segs[i].position.copy(a).add(z).multiplyScalar(0.5);
-        segs[i].scale.set(0.068, Math.max(0.0001, d.length()), 0.068);
-        segs[i].quaternion.setFromUnitVectors(up, d.normalize());
+        segs[i].scale.set(0.068, Math.max(0.0001, length), 0.068);
+        segs[i].quaternion.setFromUnitVectors(up, d.divideScalar(length || 1));
         beads[i].position.copy(a);
-      }
-      for (const item of intronBases) {
-        // Use the local chain normal, including after lariat formation.
-        d.copy(pts[item.i + 1])
-          .sub(pts[item.i])
-          .normalize();
-        a.set(-d.y, d.x, 0).normalize();
-        item.mesh.position.copy(pts[item.i]).addScaledVector(a, 0.15);
-        item.mesh.rotation.z = Math.atan2(d.y, d.x);
+        if (i % 2 === 0) {
+          // Stagger the plates along the local normal so neighboring bases
+          // remain distinguishable on the inside of the lariat.
+          const base = intronBases[i / 2];
+          normal.set(-d.y, d.x, 0).normalize();
+          base.position.copy(a).addScaledVector(normal, i % 4 ? -0.15 : 0.15);
+          base.rotation.z = Math.atan2(d.y, d.x);
+        }
       }
       stub.position.set(-2.2 * join + cut * 0.8, -cut * 0.75, 0);
       stub.visible = p < 0.9;
       cleaver.position.set(1.1, 0.65 * (1 - cut), 0.35);
       cleaver.visible = p >= 0.68 && p < 0.89;
-      tail.position.set(1, 0, 0);
-      const tailCount = 20 * ease(p, 0.77, 0.92);
-      tailPieces.forEach((m, i) => {
-        m.visible = p >= 0.77 && i < tailCount;
-        tailNucleotides[i].visible = m.visible;
-      });
+      const tailCount = tailPieces.length * ease(p, 0.77, 0.92);
+      for (let i = 0; i < tailPieces.length; i++)
+        tailNucleotides[i].visible = tailPieces[i].visible = i < tailCount;
       labels[0].active = p >= 0.2;
       labels[3].active = splice.visible;
       labels[4].active = release > 0.4;

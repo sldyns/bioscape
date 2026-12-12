@@ -290,11 +290,10 @@ export default {
       color: "#a398bd",
       height: 0.54,
     });
-    const calciumIons = Array.from({ length: 5 }, (_, i) =>
-      k.ball([-1.6, 0.05, 0.24 + i * 0.015], 0.068, calcium),
+    const calciumIons = Array.from({ length: 5 }, () =>
+      k.ball([-1.6, 0.04, 0.25], 0.068, calcium),
     );
     const receptors = [-0.95, 0.95].map((x) => ({
-      x,
       channel: ampaReceptor(k, {
         position: [x, -0.88, 0.25],
         color: "#7493a5",
@@ -351,7 +350,8 @@ export default {
         r.channel.bindingAnchors[i].getWorldPosition(new THREE.Vector3()),
       ),
     );
-    const ligandDistances = new Float64Array(4);
+    const bound = (i) =>
+      transmitter[i].position.distanceTo(contactTargets[i]) < 0.035;
     // Ready vesicles remain in the terminal, distinct from the docked vesicle.
     for (const [x, y] of [
       [-1.1, 2.03],
@@ -409,12 +409,14 @@ export default {
       fusionMachinery.visible = !fusion || p < 0.65;
       labels[2].text = fusion ? vesicleCaptions.fused : vesicleCaptions.docked;
       calciumIons.forEach((m, i) => {
-        const f = phase(p, 0.22 + i * 0.015, 0.32 + i * 0.015);
-        m.visible = allowed && p >= 0.22 + i * 0.015 && p < 0.4;
-        // Every ion first clears the complete cytosolic mouth on the pore
-        // axis. Staggered ions must not share an early lateral diffusion time.
-        const diffuse = phase(p, 0.32 + i * 0.015, 0.4);
-        m.position.set(-1.6 + 0.65 * diffuse, 0.04 + 1.05 * f, 0.25);
+        // Each ion turns only after clearing the pore. Keep its head start
+        // through the turn instead of gathering all ions at a common endpoint.
+        const age = p - (0.22 + i * 0.015),
+          f = phase(age, 0, 0.1),
+          diffuse = phase(age, 0.1, 0.18);
+        m.visible = allowed && age >= 0 && p < 0.4;
+        m.position.x = -1.6 + 0.76 * diffuse;
+        m.position.y = 0.04 + 1.05 * f + 0.5 * diffuse;
       });
       vesicle.visible = !fusion;
       omega.visible = fusion;
@@ -432,8 +434,9 @@ export default {
         const diffuse = allowed
           ? phase(p, 0.5 + i * 0.002, (i < 4 ? 0.55 : 0.61) + i * 0.002)
           : 0;
-        const targetX = i < 4 ? contactTargets[i].x : sin * 1.7;
-        const targetY = i < 4 ? contactTargets[i].y : -0.28 + cos * 0.21;
+        const target = contactTargets[i];
+        const targetX = target ? target.x : sin * 1.7;
+        const targetY = target ? target.y : -0.28 + cos * 0.21;
         const clear = allowed
           ? phase(p, 0.78 + i * 0.003, 0.91 + i * 0.003)
           : 0;
@@ -451,19 +454,19 @@ export default {
         x += (2.9 - x) * toward;
         y += (-0.19 - y) * toward;
         x += (3.37 - x) * phase(clear, 0.77, 1);
-        const targetZ = i < 4 ? contactTargets[i].z : 0.25;
+        const targetZ = target ? target.z : 0.25;
         const neckZ = 0.12 * (1 - gather),
           z =
             (neckZ + (targetZ - neckZ) * diffuse) * (1 - clear) + 0.25 * clear;
         m.position.set(x, y, z);
-        if (i < 4)
-          ligandDistances[i] = m.position.distanceTo(contactTargets[i]);
       });
       receptors.forEach((r, ri) => {
-        const occupied =
-          ligandDistances[ri * 2] < 0.035 &&
-          ligandDistances[ri * 2 + 1] < 0.035;
-        const open = allowed && p >= 0.56 && p < 0.79 && occupied;
+        const open =
+          allowed &&
+          p >= 0.56 &&
+          p < 0.79 &&
+          bound(ri * 2) &&
+          bound(ri * 2 + 1);
         receptorOpen ||= open;
         r.channel.setOpen(open);
         // Advance a spaced column through the open M2 loops. Clamping

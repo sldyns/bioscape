@@ -317,9 +317,7 @@ export default {
       polAnchor = pol.getObjectByName("RNAP assembly lobe").children[0];
     const ra = new THREE.Vector3(),
       rb = new THREE.Vector3(),
-      rd = new THREE.Vector3(),
-      targetTip = new THREE.Vector3(),
-      up = new THREE.Vector3(0, 1, 0);
+      targetTip = new THREE.Vector3();
     const baseOffsets = [
       new THREE.Vector3(0, -0.08, 0),
       new THREE.Vector3(0, 0.08, 0),
@@ -413,54 +411,12 @@ export default {
       m.name = `SOS transcript backbone ${i}`;
     });
     pol.name = "SOS elongating RNAP";
-    const join = (m, a, b, radius) => {
-      rd.copy(b).sub(a);
-      m.position.copy(a).add(b).multiplyScalar(0.5);
-      m.scale.set(radius, Math.max(rd.length(), 1e-6), radius);
-      m.quaternion.setFromUnitVectors(up, rd.lengthSq() ? rd.normalize() : up);
-    };
     const revealRec = rec.map((subunit) => detail.fade(subunit)),
       revealLex = detail.fade(lex),
       revealPol = detail.fade(pol);
-    const update = (value, parameters = {}) => {
-      const p = clamp(value),
-        cleavable = parameters.lexA !== "noncleavable",
-        assemble = ease(p, 0.13, 0.35),
-        contact = ease(p, 0.36, 0.49),
-        cleave = cleavable ? ease(p, 0.49, 0.64) : 0,
-        returning = cleavable ? 0 : ease(p, 0.52, 0.7),
-        transcribe = cleavable ? ease(p, 0.64, 1) : 0,
-        clearance = cleavable ? ease(p, 0.72, 0.86) : 0,
-        polymeraseAppearance = cleavable ? ease(p, 0.6, 0.635) : 0;
-      rec.forEach((m, i) => {
-        revealRec[i](ease(assemble, i / 15, (i + 1) / 15));
-        m.scale.setScalar(0.88 + assemble * 0.12);
-      });
-      lex.position.set(
-        -0.95 + contact * 0.6 - returning * 0.6,
-        -0.73 + contact * 1.87 - returning * 1.87,
-        0.32,
-      );
-      domains.forEach(({ bind, catalytic, hinge, x }, i) => {
-        const side = i ? 1 : -1;
-        bind.position.set(
-          x + side * (cleave * 0.63 + clearance * 0.6),
-          -0.19 - cleave * 0.46 - clearance * 0.24,
-          0.1 + cleave * 0.24 + clearance * 0.1,
-        );
-        catalytic.position.set(
-          x + side * (cleave * 0.3 + clearance * 0.35),
-          0.23 + cleave * 0.3 + clearance * 0.45,
-          0.04 + clearance * 0.15,
-        );
-        hinge.visible = cleave < 0.18;
-      });
-      revealLex(1 - clearance);
-      revealPol(polymeraseAppearance);
-      const polX = -0.75 + transcribe * 3.5;
-      const bubble = cleavable ? ease(p, 0.635, 0.65) : 0;
-      const opening = (x) =>
-        bubble * (1 - ease(Math.abs(x - polX + 0.25), 0.46, 0.86));
+    let lastPolX, lastBubble;
+    function poseLocus(polX, bubble, opening) {
+      if (polX === lastPolX && bubble === lastBubble) return;
       // A common positive-radius cross section, with integrated local unwinding.
       // The two strand identities always occupy opposite sides of this frame.
       for (let i = 0; i <= 60; i++) locusOpen[i] = opening(-3.75 + i * 0.125);
@@ -509,16 +465,64 @@ export default {
           detail.bar(ba, i, a, rb, 0.059, 0.053);
         }
         locusLinks[strand].forEach((m, i) =>
-          join(m, locusPoints[strand][i], locusPoints[strand][i + 1], 0.05),
+          detail.join(
+            m,
+            locusPoints[strand][i],
+            locusPoints[strand][i + 1],
+            0.05,
+          ),
         );
         detail.finish(ps, su, ba);
       }
       locusPairs.forEach((m, i) => {
         ra.copy(locusPoints[0][i]).lerp(locusPoints[1][i], 0.3);
         rb.copy(locusPoints[1][i]).lerp(locusPoints[0][i], 0.3);
-        join(m, ra, rb, 0.021);
+        detail.join(m, ra, rb, 0.021);
         m.visible = locusOpen[i] === 0;
       });
+      lastPolX = polX;
+      lastBubble = bubble;
+    }
+    const update = (value, parameters = {}) => {
+      const p = clamp(value),
+        cleavable = parameters.lexA !== "noncleavable",
+        assemble = ease(p, 0.13, 0.35),
+        contact = ease(p, 0.36, 0.49),
+        cleave = cleavable ? ease(p, 0.49, 0.64) : 0,
+        returning = cleavable ? 0 : ease(p, 0.52, 0.7),
+        transcribe = cleavable ? ease(p, 0.64, 1) : 0,
+        clearance = cleavable ? ease(p, 0.72, 0.86) : 0,
+        polymeraseAppearance = cleavable ? ease(p, 0.6, 0.635) : 0;
+      rec.forEach((m, i) => {
+        revealRec[i](ease(assemble, i / 15, (i + 1) / 15));
+        m.scale.setScalar(0.88 + assemble * 0.12);
+      });
+      lex.position.set(
+        -0.95 + contact * 0.6 - returning * 0.6,
+        -0.73 + contact * 1.87 - returning * 1.87,
+        0.32,
+      );
+      domains.forEach(({ bind, catalytic, hinge, x }, i) => {
+        const side = i ? 1 : -1;
+        bind.position.set(
+          x + side * (cleave * 0.63 + clearance * 0.6),
+          -0.19 - cleave * 0.46 - clearance * 0.24,
+          0.1 + cleave * 0.24 + clearance * 0.1,
+        );
+        catalytic.position.set(
+          x + side * (cleave * 0.3 + clearance * 0.35),
+          0.23 + cleave * 0.3 + clearance * 0.45,
+          0.04 + clearance * 0.15,
+        );
+        hinge.visible = cleave < 0.18;
+      });
+      revealLex(1 - clearance);
+      revealPol(polymeraseAppearance);
+      const polX = -0.75 + transcribe * 3.5;
+      const bubble = cleavable ? ease(p, 0.635, 0.65) : 0;
+      const opening = (x) =>
+        bubble * (1 - ease(Math.abs(x - polX + 0.25), 0.46, 0.86));
+      poseLocus(polX, bubble, opening);
       const length = transcribe * 28;
       for (let i = 0; i <= 28; i++) {
         const x = -0.75 + Math.min(i, length) * 0.125;
@@ -527,7 +531,7 @@ export default {
         rnaNodes[i].set(x, -1.32 - exit * 0.73, 0.08 + exit * 0.3);
       }
       transcript.forEach((m, i) => {
-        join(m, rnaNodes[i], rnaNodes[i + 1], 0.048);
+        detail.join(m, rnaNodes[i], rnaNodes[i + 1], 0.048);
         m.visible = cleavable && length > i && p > 0.65;
       });
       lesion.scale.setScalar(1 + 0.08 * Math.sin(p * Math.PI));
@@ -557,7 +561,7 @@ export default {
         const partner = locusPoints[1][24 + i];
         const hybrid = rnaHybrid[i];
         targetTip.copy(partner).add(baseOffsets[1]);
-        join(hybrid, rb, targetTip, 0.018);
+        detail.join(hybrid, rb, targetTip, 0.018);
         hybrid.visible =
           visible &&
           i <= Math.floor(length) &&

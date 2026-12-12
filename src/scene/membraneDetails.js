@@ -43,27 +43,25 @@ function bead(g, p, r, color, id, scale = [1, 1, 1]) {
   shared.sphere ||= new THREE.SphereGeometry(1, 20, 14);
   const m = add(g, shared.sphere, color, id);
   m.position.set(...p);
-  m.scale.set(...scale.map((value) => value * r));
+  m.scale.set(...scale).multiplyScalar(r);
   return m;
 }
-function strand(g, p, r, color, id) {
-  return add(
-    g,
-    new THREE.TubeGeometry(
-      new THREE.CatmullRomCurve3(p.map((v) => new THREE.Vector3(...v))),
-      Math.max(16, p.length * 3),
-      r,
-      8,
-      false,
-    ),
-    color,
-    id,
+function strandGeometry(points, r) {
+  return new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))),
+    Math.max(16, points.length * 3),
+    r,
+    8,
+    false,
   );
+}
+function strand(g, p, r, color, id) {
+  return add(g, strandGeometry(p, r), color, id);
 }
 const wave = (x, z) => 0.035 * Math.sin(x * 1.8) + 0.024 * Math.cos(z * 2.5);
 function lipidPatch(g, withProteins) {
-  const tails = new Map();
-  for (const sign of [-1, 1])
+  const leaflets = [-1, 1].map((sign) => {
+    const tails = [];
     for (let tail = 0; tail < 2; tail++) {
       const dx = (tail - 0.5) * 0.054,
         kink = tail ? 0.028 : 0;
@@ -73,19 +71,10 @@ function lipidPatch(g, withProteins) {
         [dx + kink, sign * 0.13, 0.018],
         [dx + kink, sign * 0.01, 0.012],
       ];
-      tails.set(
-        `${sign}:${tail}`,
-        new THREE.TubeGeometry(
-          new THREE.CatmullRomCurve3(
-            points.map((p) => new THREE.Vector3(...p)),
-          ),
-          16,
-          0.0125,
-          8,
-          false,
-        ),
-      );
+      tails.push(strandGeometry(points, 0.0125));
     }
+    return { sign, tails };
+  });
   for (let i = -12; i <= 12; i++)
     for (let j = -6; j <= 6; j++) {
       const x = i * 0.142 + (j % 2) * 0.071,
@@ -97,7 +86,7 @@ function lipidPatch(g, withProteins) {
       )
         continue;
       const w = wave(x, z);
-      for (const sign of [-1, 1]) {
+      for (const { sign, tails } of leaflets) {
         bead(
           g,
           [x, sign * 0.34 + w, z],
@@ -105,14 +94,8 @@ function lipidPatch(g, withProteins) {
           sign > 0 ? "#9fbba8" : "#88a99b",
           "bilayer",
         );
-        for (let tail = 0; tail < 2; tail++) {
-          const m = add(
-            g,
-            tails.get(`${sign}:${tail}`),
-            "#c0ba96",
-            "bilayer",
-            "tail",
-          );
+        for (const tail of tails) {
+          const m = add(g, tail, "#c0ba96", "bilayer", "tail");
           m.position.set(x, w, z);
         }
       }
@@ -160,7 +143,7 @@ function receptor(g, origin, id = "membraneProteins") {
       ]);
     }
     strand(g, p, 0.031, "#829eae", id);
-    bead(g, [x + sign * 0.08, 0.53, z], 0.16, "#98acba", id, [0.78, 1.2, 0.9]);
+    bead(g, [x + sign * 0.065, 0.59, z], 0.16, "#98acba", id, [0.78, 1.2, 0.9]);
     strand(
       g,
       [
@@ -221,7 +204,7 @@ export function membraneDetail(id) {
     channel(g, [-0.57, 0, -0.05]);
     receptor(g, [0.67, 0, 0.08]);
     // Attach to the left extracellular receptor domain, clear of its central gap.
-    glycan(g, [0.525, 0.71, 0.08], 0.9);
+    glycan(g, [0.54, 0.77, 0.08], 0.9);
     glycan(g, [-1.35, 0.39, 0.15], 0.75);
   }
   if (id === "membraneProteins") channel(g);

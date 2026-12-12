@@ -76,7 +76,7 @@ function curve(points) {
 function frame(c, t) {
   const p = c.getPointAt(t),
     x = c.getTangentAt(t).normalize(),
-    y = new T.Vector3().crossVectors(x, new T.Vector3(0, 0, 1)).normalize(),
+    y = new T.Vector3(x.y, -x.x, 0).normalize(),
     z = new T.Vector3().crossVectors(y, x).normalize();
   return { p, x, y, z };
 }
@@ -123,11 +123,16 @@ function tube(
       }
     }
   }
+  return surface(pos, uv, idx);
+}
+function surface(pos, uv, idx, normals) {
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
   g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
-  g.computeVertexNormals();
+  if (normals)
+    g.setAttribute("normal", new T.Float32BufferAttribute(normals, 3));
+  else g.computeVertexNormals();
   return g;
 }
 function ring(c, t, inner, outer, angle = 0, arc = TAU) {
@@ -373,8 +378,8 @@ function soma(b, local = false) {
       [4.5, 0.22],
     ]) {
       const start = [
-          p[0] + 0.55 * s * Math.cos(a),
-          p[1] + 0.5 * s * Math.sin(a),
+          p[0] + 0.61 * s * Math.cos(a),
+          p[1] + 0.57 * s * Math.sin(a),
           0,
         ],
         end = [
@@ -401,12 +406,17 @@ function soma(b, local = false) {
 }
 function dendrites(b) {
   const id = "neuronDendrites";
+  // Start just beneath the irregular soma wall. Keep the original curve and
+  // taper beyond each junction, clear of the cutaway nucleus and Nissl bodies.
+  const roots = [0.15, 0.12, 0.13, 0.12, 0.13, 0.065];
   arms.forEach((arm, index) => {
-    const c = curve(arm);
+    const c = curve(arm),
+      start = roots[index];
     b.add(
       tube(c, 0.22, 0.012, {
+        start,
         steps: 62,
-        profile: (t) => 0.205 * (1 - t) ** 1.45 + 0.012,
+        profile: (u) => 0.205 * ((1 - start) * (1 - u)) ** 1.45 + 0.012,
       }),
       C.dendrite,
       id,
@@ -446,22 +456,27 @@ function dendrites(b) {
     }
   });
 }
-function sheath(b, c, start, end, r, id, detail = false) {
-  const inner = r * 0.46,
-    layers = detail ? 7 : 5;
+function splitTube(b, c, r, color, id, options) {
   for (const front of [false, true])
     b.add(
       tube(c, r, r, {
-        start,
-        end,
+        ...options,
         angle: front ? -Math.PI / 2 : Math.PI / 2,
         arc: Math.PI,
-        profile: (u) => r * (0.54 + 0.46 * Math.sin(Math.PI * u) ** 0.25),
       }),
-      C.myelin,
+      color,
       id,
       front ? { cap: true } : {},
     );
+}
+function sheath(b, c, start, end, r, id, detail = false) {
+  const inner = r * 0.46,
+    layers = detail ? 7 : 5;
+  splitTube(b, c, r, C.myelin, id, {
+    start,
+    end,
+    profile: (u) => r * (0.54 + 0.46 * Math.sin(Math.PI * u) ** 0.25),
+  });
   // Lamellae terminate progressively towards the node: not concentric floating cylinders.
   for (let n = 0; n < layers; n++) {
     const rr = inner + ((r - inner) * n) / layers,
@@ -526,64 +541,39 @@ function sheath(b, c, start, end, r, id, detail = false) {
       b.add(g, "#c0caae", id);
     }
 }
-function axonalCore(b, c, r, id, { start = 0, end = 1, inside = false } = {}) {
-  b.add(
-    tube(c, r, r, {
-      start,
-      end,
-      angle: Math.PI / 2,
-      arc: inside ? Math.PI : TAU,
-    }),
-    C.core,
-    id,
-  );
-  if (inside) {
-    b.add(
-      tube(c, r, r, { start, end, angle: -Math.PI / 2, arc: Math.PI }),
-      C.core,
-      id,
-      { cap: true },
-    );
-    const pos = [],
-      uv = [],
-      indices = [];
-    for (let i = 0; i <= 64; i++) {
-      const f = frame(c, start + ((end - start) * i) / 64);
-      for (const side of [-1, 1]) {
-        pos.push(
-          ...f.p
-            .clone()
-            .addScaledVector(f.y, r * side)
-            .toArray(),
-        );
-        uv.push(i / 64, (side + 1) / 2);
-      }
-      if (i < 64) {
-        const k = i * 2;
-        indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
-      }
-    }
-    const cutFace = new T.BufferGeometry();
-    cutFace.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
-    cutFace.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
-    cutFace.setIndex(indices);
-    cutFace.computeVertexNormals();
-    b.add(cutFace, "#e3c793", id, { cutOnly: true });
-    for (const off of [-0.3, 0, 0.3]) {
-      const pts = Array.from({ length: 25 }, (_, i) => {
-        const f = frame(c, start + ((end - start) * i) / 24);
-        return f.p
+function axonalCore(b, c, r, id) {
+  splitTube(b, c, r, C.core, id);
+  const pos = [],
+    uv = [],
+    indices = [];
+  for (let i = 0; i <= 64; i++) {
+    const f = frame(c, i / 64);
+    for (const side of [-1, 1]) {
+      pos.push(
+        ...f.p
           .clone()
-          .addScaledVector(f.y, r * off)
-          .addScaledVector(f.z, r * 0.025);
-      });
-      b.add(
-        tube(curve(pts), r * 0.037, r * 0.037, { radial: 6, steps: 60 }),
-        "#9d855f",
-        id,
-        { cutOnly: true },
+          .addScaledVector(f.y, r * side)
+          .toArray(),
       );
+      uv.push(i / 64, (side + 1) / 2);
     }
+    if (i < 64) {
+      const k = i * 2;
+      indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+    }
+  }
+  b.add(surface(pos, uv, indices), "#e3c793", id, { cutOnly: true });
+  for (const off of [-0.3, 0, 0.3]) {
+    const pts = Array.from({ length: 25 }, (_, i) => {
+      const f = frame(c, i / 24);
+      return f.p.addScaledVector(f.y, r * off).addScaledVector(f.z, r * 0.025);
+    });
+    b.add(
+      tube(curve(pts), r * 0.037, r * 0.037, { radial: 6, steps: 60 }),
+      "#9d855f",
+      id,
+      { cutOnly: true },
+    );
   }
 }
 function nodes(b, c, end, next, r, id) {
@@ -687,15 +677,12 @@ function terminalEnvelope(b, s, id) {
       const k = (profile.length - 1) * (sides + 1) + j;
       index.push(k, k + 1, pole);
     }
-    const geometry = new T.BufferGeometry();
-    geometry.setAttribute(
-      "position",
-      new T.Float32BufferAttribute(position, 3),
+    b.add(
+      surface(position, uv, index, normals),
+      C.membrane,
+      id,
+      cap ? { cap } : {},
     );
-    geometry.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
-    geometry.setIndex(index);
-    geometry.setAttribute("normal", new T.Float32BufferAttribute(normals, 3));
-    b.add(geometry, C.membrane, id, cap ? { cap } : {});
   }
 }
 
@@ -748,12 +735,7 @@ function activeZone(p, s, detailed) {
       b = boundary[(i + 1) % boundary.length];
     quad(a, b, b + layerSize, a + layerSize);
   }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute("position", new T.Float32BufferAttribute(position, 3));
-  geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
-  geo.setIndex(index);
-  geo.computeVertexNormals();
-  return geo;
+  return surface(position, uv, index);
 }
 
 function vesicle(b, centre, radius, cutZ, id, detailed) {
@@ -912,20 +894,20 @@ export function buildNeuron(id = "neuron") {
         "nissl",
         "尼氏体 · 粗面内质网",
         "Nissl substance · rough ER",
-        [-0.72, 0.75, 0.18],
+        [-0.69, 0.78, 0.11],
       ),
       landmark(
         "hillock",
         "轴丘 · 不含尼氏体",
         "Axon hillock · no Nissl substance",
-        [1.46, -0.16, 0.1],
+        [1.61, -0.22, 0.2],
       ),
     ];
   } else if (id === "neuronNucleus") {
     nuclearBody(b, [0, 0, 0], 1.45, id);
     landmarks = [
       landmark("nucleolus", "核仁", "Nucleolus", [0.26, 0.12, 0.14]),
-      landmark("chromatin", "染色质", "Chromatin", [-0.92, 0.45, 0.1]),
+      landmark("chromatin", "染色质", "Chromatin", [-0.78, 0.67, 0]),
     ];
   } else if (id === "neuronDendrites") {
     dendrites(b);
@@ -946,7 +928,7 @@ export function buildNeuron(id = "neuron") {
         "branch",
         "三级分支 · 空间展开",
         "Higher-order branches · three-dimensional arbor",
-        [-3.25, 0.8, 0.5],
+        [-3.15, 0.79, 0.63],
       ),
     ];
   } else if (id === "neuronMyelin") {
@@ -955,7 +937,7 @@ export function buildNeuron(id = "neuron") {
       [0, 0, 0.07],
       [2.05, 0.1, 0],
     ]);
-    axonalCore(b, c, 0.26, id, { inside: true });
+    axonalCore(b, c, 0.26, id);
     sheath(b, c, 0.05, 0.95, 0.64, id, true);
     landmarks = [
       landmark(
@@ -968,7 +950,7 @@ export function buildNeuron(id = "neuron") {
         "paranode",
         "末端旁结袢",
         "Terminal paranodal loops",
-        [1.79, 0.3, 0.1],
+        [1.79, 0.37, 0.12],
       ),
     ];
   } else if (id === "neuronNodes") {
@@ -977,7 +959,7 @@ export function buildNeuron(id = "neuron") {
       [0, 0.07, 0.04],
       [2.6, 0, 0],
     ]);
-    axonalCore(b, c, 0.25, id, { inside: true });
+    axonalCore(b, c, 0.25, id);
     sheath(b, c, 0, 0.435, 0.61, id, true);
     sheath(b, c, 0.565, 1, 0.61, id, true);
     nodes(b, c, 0.435, 0.565, 0.25, id);
@@ -986,13 +968,13 @@ export function buildNeuron(id = "neuron") {
         "node",
         "裸露结区 · 通道簇",
         "Exposed node · channel clusters",
-        [0, 0.31, 0.07],
+        [0, 0.32, 0],
       ),
       landmark(
         "paranode",
         "旁结袢接近轴膜",
         "Paranodal loops approach axolemma",
-        [0.52, 0.35, 0.1],
+        [0.42, 0.4, 0.11],
       ),
     ];
   } else if (id === "neuronAxon") {
@@ -1002,48 +984,28 @@ export function buildNeuron(id = "neuron") {
       [0, -0.06, 0.06],
       [2.55, 0.04, 0],
     ]);
-    axonalCore(b, c, 0.19, id, { inside: true });
+    axonalCore(b, c, 0.19, id);
     b.add(tube(c, 0.37, 0.19, { start: 0, end: 0.2 }), C.membrane, id);
-    b.add(
-      tube(c, 0.202, 0.202, {
-        start: 0.2,
-        end: 0.42,
-        angle: Math.PI / 2,
-        arc: Math.PI,
-      }),
-      "#aa8758",
-      id,
-    );
-    b.add(
-      tube(c, 0.202, 0.202, {
-        start: 0.2,
-        end: 0.42,
-        angle: -Math.PI / 2,
-        arc: Math.PI,
-      }),
-      "#aa8758",
-      id,
-      { cap: true },
-    );
+    splitTube(b, c, 0.202, "#aa8758", id, { start: 0.2, end: 0.42 });
     sheath(b, c, 0.55, 0.95, 0.43, id, true);
     landmarks = [
       landmark(
         "ais",
         "轴突初始段 · 膜下支架",
         "Axon initial segment · submembrane scaffold",
-        [-0.95, 0.13, 0],
+        [-0.95, 0.185, 0],
       ),
       landmark(
         "tracks",
         "纵行微管束示意",
         "Longitudinal microtubule bundles",
-        [0.5, 0.1, 0.2],
+        [0.5, 0, 0.07],
       ),
     ];
   } else if (id === "neuronTerminals") {
     terminals(b, true);
     landmarks = [
-      landmark("vesicles", "突触小泡", "Synaptic vesicles", [-0.2, -0.17, 0.1]),
+      landmark("vesicles", "突触小泡", "Synaptic vesicles", [-0.18, -0.15, 0]),
       landmark(
         "active",
         "突触前活性区",
@@ -1079,7 +1041,7 @@ export function buildNeuron(id = "neuron") {
         ? {
             neuronSoma: [-2.3, 0.14, 0.3],
             neuronNucleus: [-1.89, 0.19, 0.26],
-            neuronDendrites: [-3.05, 1.2, 0.24],
+            neuronDendrites: [-2.93, 1.23, 0.22],
             neuronAxon: [-0.87, -0.28, 0.12],
             neuronMyelin: [1.35, -0.47, 0.25],
             neuronNodes: curve(AXON)
@@ -1087,7 +1049,7 @@ export function buildNeuron(id = "neuron") {
                 (neuronInternodes[1].end + neuronInternodes[2].start) / 2,
               )
               .toArray(),
-            neuronTerminals: [4.25, -0.92, 0.1],
+            neuronTerminals: [4.21, -0.85, 0],
           }
         : {},
     biology: {

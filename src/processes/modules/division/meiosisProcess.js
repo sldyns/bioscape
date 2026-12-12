@@ -28,22 +28,19 @@ function create() {
   const polesI = [-1, 1].map((side) => {
     const pole = k.centrosome();
     pole.position.x = side * 2.7;
-    pole.scale.setScalar(0.8);
     return pole;
   });
-  const polesII = [-1, 1].flatMap((side) =>
-    [-1, 1].map((up) => {
-      const mesh = k.centrosome();
-      mesh.scale.setScalar(0.67);
-      mesh.position.set(side * 2.05, up * 1.9, 0);
-      return { mesh, side, up };
-    }),
-  );
+  const polesII = products.map(({ side, up }) => ({
+    mesh: k.centrosome(),
+    side,
+    up,
+  }));
   const chromosomes = [0, 1].flatMap((pair) =>
     [-1, 1].flatMap((homolog) =>
       [-1, 1].map((sister) => {
         const mat = homolog === -1 ? k.green : k.purple;
-        const c = k.chromatid(sister, pair ? 0.49 : 0.65, mat, k.group, {
+        // Keep sister arms on opposite sides of their shared waist.
+        const c = k.chromatid(-sister, pair ? 0.49 : 0.65, mat, k.group, {
           telocentric: true,
         });
         return {
@@ -139,6 +136,9 @@ function create() {
     // their separation into depth keeps its length and the reciprocal
     // nonsister junctions intact. In II it turns into the up/down spindle axis.
     const coorientation = ease(p, 0.23, 0.28),
+      // Turn only while detached. The first and second spindles each
+      // appear after the plates have settled into their new orientation.
+      turn = coorientation * (1 - ease(p, 0.55, 0.62)),
       sisterX =
         coorientation === 1 ? 0 : Math.cos((Math.PI / 2) * coorientation),
       sisterZ = Math.sin((Math.PI / 2) * coorientation),
@@ -173,8 +173,9 @@ function create() {
       );
       mesh.position.set(side * 2.05, up * poleIIY, 0);
     });
-    const sinSeparateI = Math.sin(Math.PI * separateI),
-      sinSeparateII = Math.sin(Math.PI * separateII),
+    // The centromeres lead along local x, which is vertical in division II.
+    const lagI = 0.17 * Math.sin(Math.PI * separateI) * (1 - rotate),
+      lagII = 0.3 * Math.sin(Math.PI * separateII) * rotate,
       aI = p >= 0.28 && p < 0.55,
       aII = p >= 0.62 && p < 0.91,
       bundleRadius =
@@ -182,7 +183,7 @@ function create() {
     chromosomes.forEach((c) => {
       const { homolog, sister } = c;
       const pairY = c.pair === 0 ? 0.46 : -0.78;
-      const homologX = homolog * (1.02 - pair * 0.57 + separateI * 1.6);
+      const homologX = homolog * (0.8 - pair * 0.35 + separateI * 1.6);
       // Homologs move left/right in I. Each stays on its side while sisters move up/down in II.
       const x =
         (1 - rotate) * (homologX + sister * 0.13 * sisterX) +
@@ -193,8 +194,7 @@ function create() {
       c.group.position.set(x, y, z);
       c.group.rotation.z = (Math.PI / 2) * rotate;
       c.group.scale.setScalar(1 - final * 0.3);
-      const recombinant =
-        (homolog === -1 && sister === 1) || (homolog === 1 && sister === -1);
+      const recombinant = homolog !== sister;
       const exchange = recombinant ? c.restAxisPoint(c.exchangeY) : null;
       // The two nonsister paths meet at the same homologous coordinate. Beyond
       // this junction each path crosses to the opposite side; it relaxes in I.
@@ -204,14 +204,13 @@ function create() {
       // The previous reset path kept +0 when its subsequent target was -0.
       c.setDeflection(
         deflection === 0 ? 0 : deflection,
-        -homolog * 0.17 * sinSeparateI * (1 - rotate) +
-          sister * 0.2 * sinSeparateII * rotate,
+        -homolog * lagI - sister * lagII,
       );
       c.setDistalMaterial(recombinant && cross >= 0.5 ? c.exchanged : c.base);
       c.fibre.visible = aI || aII;
       // In I both sisters face their homolog's pole. In II the rotated
       // local x axis points up/down and sisters face opposite poles.
-      c.orientKinetochore(aI ? homolog : sister);
+      c.orientKinetochore(recombinant ? sister * (1 - 2 * turn) : sister);
       const target = c.attachmentPoint();
       k.setBundle(
         c.fibre,

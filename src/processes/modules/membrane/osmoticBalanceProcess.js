@@ -1,5 +1,5 @@
 import { THREE, sceneKit, clamp, ease, bilingual as b } from "../../kit.js";
-import { seeded, mix } from "./membraneGeometry.js";
+import { bindSurfaceLabel, seeded, mix } from "./membraneGeometry.js";
 
 export default {
   id: "osmoticBalance",
@@ -225,7 +225,8 @@ export default {
       return { mesh, angle: (i * Math.PI * 2) / 20 };
     });
     const solutes = Array.from({ length: 30 }, (_, i) => {
-      const a = i * 2.39996,
+      // Offset the spiral so no solute intersects a radial water path.
+      const a = i * 2.39996 + 0.036,
         r = 2.8 + seeded(i, 13) * 0.6;
       return k.ball(
         [Math.cos(a) * r, (seeded(i, 17) - 0.5) * 1.5, Math.sin(a) * r],
@@ -233,22 +234,22 @@ export default {
         soluteMat,
       );
     });
-    function arrow(x, direction) {
+    function arrow(x) {
       const g = new THREE.Group();
       k.group.add(g);
       g.position.set(x, 0.2, 2.35);
-      k.segment([0, 0, 0], [direction * 0.65, 0, 0], 0.045, waterMat, g);
+      k.segment([0, 0, 0], [0.65, 0, 0], 0.045, waterMat, g);
       const head = k.mesh(
         new THREE.ConeGeometry(0.15, 0.28, 16),
         waterMat,
-        [direction * 0.79, 0, 0],
+        [0.79, 0, 0],
         g,
       );
-      head.rotation.z = (-direction * Math.PI) / 2;
+      head.rotation.z = -Math.PI / 2;
       return g;
     }
-    const into = arrow(-3.1, 1),
-      out = arrow(2.3, 1);
+    const into = arrow(-3.1),
+      out = arrow(2.3);
     into.name = "water-in-arrow";
     out.name = "water-out-arrow";
     // Choose a junction inside the bounded front window once; its position
@@ -284,6 +285,7 @@ export default {
         1,
       ),
     ];
+    bindSurfaceLabel(labels[0], solutes[4], k.group)();
     const vA = new THREE.Vector3(),
       vB = new THREE.Vector3(),
       vC = new THREE.Vector3(),
@@ -328,6 +330,7 @@ export default {
         hyper = mode === "hypertonic" ? shape : 0;
       if (hypo !== lastHypo || hyper !== lastHyper) {
         const arr = geometry.attributes.position.array;
+        const flatten = 1 - hyper * 0.25;
         for (let i = 0; i < base.length; i += 3) {
           const x = base[i],
             y = base[i + 1],
@@ -335,7 +338,6 @@ export default {
             r2 = radialSquared[i / 3],
             wave = corrugation[i / 3];
           const crenation = 1 + hyper * 0.22 * wave * r2;
-          const flatten = 1 - hyper * 0.25;
           arr[i] = mix(x * 2.1, x * 1.72, hypo) * crenation;
           arr[i + 1] =
             mix(y * (0.27 + 1.35 * r2 - 0.55 * r2 * r2), y * 1.72, hypo) *

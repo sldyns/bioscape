@@ -227,12 +227,8 @@ function messenger(g, leaf = false) {
       b.rotation.z = 0.14 * Math.sin(i * 0.7);
     }
 }
-function transferRNA(
-  g,
-  { scale = 1, position = [0, 0, 0], charged = false } = {},
-) {
+function transferRNA(g, { scale = 1, charged = false } = {}) {
   const unit = new THREE.Group();
-  unit.position.set(...position);
   unit.scale.setScalar(scale);
   g.add(unit);
   // A folded L-shaped tRNA cartoon, not the planar cloverleaf secondary structure.
@@ -267,33 +263,19 @@ function transferRNA(
     "trna",
     240,
   );
+  // Place each crossbar end inside the corresponding bend of the backbone.
+  const pair = (a, b, r) => tube(unit, [a, b], r, "#d4c6d9", "trna", 6);
   for (let i = 0; i < 7; i++) {
     const y = -0.3 + i * 0.083;
-    tube(
-      unit,
-      [
-        [-0.15 - 0.055 * Math.sin(i * 0.45), y, 0.018],
-        [-0.27 - 0.045 * Math.sin(i * 0.45), y + 0.012, 0.018],
-      ],
+    pair(
+      [-0.175 + 0.035 * Math.cos(i - 1), y, 0.018],
+      [-0.298 + 0.043 * Math.cos(0.72 * (i - 1.5)), y + 0.012, 0.018],
       0.014,
-      "#d4c6d9",
-      "trna",
-      6,
     );
   }
   for (let i = 0; i < 5; i++) {
     const x = 0.24 + i * 0.075;
-    tube(
-      unit,
-      [
-        [x, 0.38 - i * 0.028, 0.028],
-        [x, 0.49 - i * 0.02, 0.038],
-      ],
-      0.013,
-      "#d4c6d9",
-      "trna",
-      6,
-    );
+    pair([x, 0.36 - i * 0.029, 0.028], [x, 0.474 - i * 0.024, 0.038], 0.013);
   }
 
   if (charged) ball(unit, [0.86, 0.36, 0.03], 0.065, palette.peptide, "trna");

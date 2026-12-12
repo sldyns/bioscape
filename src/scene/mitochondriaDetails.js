@@ -15,61 +15,80 @@ import {
   addCristaJunction,
   addCristaRim,
   assignCristaRegion,
+  bilayerPanel,
+  membraneFrame,
   sampledProfile,
 } from "./cristaDetails.js";
-const folds = [-0.56, -0.39, -0.19, 0.02, 0.2, 0.4, 0.57];
+const { sin, cos } = Math;
+// The cross-section of a given fold is shared by every sampled meridian.
+const folds = [-0.56, -0.39, -0.19, 0.02, 0.2, 0.4, 0.57].map((y, i) => ({
+  y,
+  height: 1 + 0.12 * sin(i * 1.7),
+  width: 0.033 + 0.006 * cos(i),
+}));
 function foldHeight(y, a) {
-  return folds.reduce(
-    (sum, f, i) =>
-      sum +
-      (1 + 0.12 * Math.sin(i * 1.7)) *
-        Math.exp(
-          -(
-            ((y - f - 0.017 * Math.sin(a * 2 + i * 0.7)) /
-              (0.033 + 0.006 * Math.cos(i))) **
-            2
-          ),
-        ),
-    0,
-  );
+  let height = 0;
+  for (let i = 0; i < folds.length; i++) {
+    const fold = folds[i];
+    const distance = (y - fold.y - 0.017 * sin(a * 2 + i * 0.7)) / fold.width;
+    height += fold.height * Math.exp(-distance * distance);
+  }
+  return height;
 }
 const INNER_SCALE = 0.89;
-function bean(t, a, inner = false) {
+function bean(t, a, inner, sa = sin(a), ca = cos(a)) {
   const r = inner ? INNER_SCALE : 1,
-    outerY = Math.cos(t) * 0.8,
+    outerY = cos(t) * 0.8,
     y = outerY * r,
-    st = Math.sin(t),
-    sa = Math.sin(a),
+    st = sin(t),
     w = st * 0.385,
     shift = 0.12 * (1 - (outerY * outerY) / 0.64);
   // Inset all three axes: the membranes must remain separate at the poles too.
-  const x = (Math.cos(a) * w + shift) * r;
+  const x = (ca * w + shift) * r;
   let z = sa * w * 0.82 * r;
   // One continuous inner membrane: crests and their two flanks enclose crista lumen.
   if (inner && sa < 0) z += foldHeight(y, a) * 0.3 * (-sa) ** 1.7 * st;
   return V(x, y, z);
 }
+// ∂bean/∂a × ∂bean/∂t includes the bent axis and flattened depth.
+// The folds and their first derivatives vanish on both cut meridians.
+function beanNormal(t, a) {
+  const st = sin(t),
+    x = cos(a) * st;
+  return V(
+    x,
+    ((0.385 + 0.24 * x) * cos(t)) / 0.8,
+    (sin(a) * st) / 0.82,
+  ).normalize();
+}
 function membrane(g, inner) {
   const id = inner ? "cristae" : "mitoOuter",
     color = inner ? "#d2aa78" : "#b68b73";
-  for (const front of [false, true])
+  for (const front of [false, true]) {
+    // Surface samples a full meridian before moving to the next azimuth.
+    let previous, sa, ca;
+    const azimuth = (u) => (front ? 0 : Math.PI) + u * Math.PI;
     mesh(
       g,
       surface(
-        (u, v) =>
-          bean(
-            v * Math.PI,
-            (front ? 0 : Math.PI) + u * Math.PI,
-            inner,
-          ).toArray(),
+        (u, v) => {
+          const a = azimuth(u);
+          if (a !== previous) {
+            previous = a;
+            sa = sin(a);
+            ca = cos(a);
+          }
+          return bean(v * Math.PI, a, inner, sa, ca).toArray();
+        },
         112,
         144,
-        true,
+        (u, v) => beanNormal(v * Math.PI, azimuth(u)),
       ),
       color,
       id,
       { cap: front },
     );
+  }
   const rim = [];
   for (let i = 0; i < 161; i++) {
     const a = (i / 161) * TAU;
@@ -84,15 +103,11 @@ function membrane(g, inner) {
           a = (front ? 0 : Math.PI) + 0.25 + Math.floor(i / 10) * 1.05,
           p = bean(t, a);
         const channel = new THREE.TorusGeometry(0.018, 0.005, 6, 16);
-        // ∂bean/∂a × ∂bean/∂t accounts for the bent axis and flattened depth.
-        const x = Math.cos(a) * Math.sin(t);
-        const normal = V(
-          x,
-          ((0.385 + 0.24 * x) * Math.cos(t)) / 0.8,
-          (Math.sin(a) * Math.sin(t)) / 0.82,
-        ).normalize();
         channel.applyQuaternion(
-          new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), normal),
+          new THREE.Quaternion().setFromUnitVectors(
+            V(0, 0, 1),
+            beanNormal(t, a),
+          ),
         );
         channel.translate(p.x, p.y, p.z);
         mesh(g, channel, "#967d6d", id, { cap: front });
@@ -109,7 +124,7 @@ function synthase(g, base, scale) {
     const a = (i / 8) * TAU;
     ball(
       sub,
-      V(Math.cos(a) * 0.16, Math.sin(a) * 0.16, 0),
+      V(cos(a) * 0.16, sin(a) * 0.16, 0),
       [0.067, 0.067, 0.12],
       "#b5a17e",
       id,
@@ -127,7 +142,7 @@ function synthase(g, base, scale) {
     const a = (i / 6) * TAU;
     ball(
       sub,
-      V(Math.cos(a) * 0.19, Math.sin(a) * 0.19, 0.47),
+      V(cos(a) * 0.19, sin(a) * 0.19, 0.47),
       [0.14, 0.14, 0.18],
       i % 2 ? "#b7a5c1" : "#d3bd94",
       id,
@@ -153,10 +168,10 @@ function synthaseMembrane(g) {
   function inside(a) {
     // Intersect a radial line with the stationary domain at the upper leaflet.
     // Where that domain is absent, the bilayer meets the rotor envelope.
-    const dx = Math.cos(a + 0.44) / 0.142,
-      dy = Math.sin(a + 0.44) / 0.1;
-    const cx = (0.084 * Math.cos(0.44) - 0.18 * Math.sin(0.44)) / 0.142;
-    const cy = (0.084 * Math.sin(0.44) + 0.18 * Math.cos(0.44)) / 0.1;
+    const dx = cos(a + 0.44) / 0.142,
+      dy = sin(a + 0.44) / 0.1;
+    const cx = (0.084 * cos(0.44) - 0.18 * sin(0.44)) / 0.142;
+    const cy = (0.084 * sin(0.44) + 0.18 * cos(0.44)) / 0.1;
     const d2 = dx * dx + dy * dy,
       dot = dx * cx + dy * cy;
     const discriminant = dot * dot - d2 * (cx * cx + cy * cy - 0.68);
@@ -166,11 +181,9 @@ function synthaseMembrane(g) {
     );
   }
   function outside(a) {
-    const square = (Math.cos(a) / 0.47) ** 4 + (Math.sin(a) / 0.5) ** 4;
+    const square = (cos(a) / 0.47) ** 4 + (sin(a) / 0.5) ** 4;
     return (
-      square ** -0.25 +
-      0.029 * Math.sin(2 * a - 0.8) +
-      0.017 * Math.cos(3 * a + 0.6)
+      square ** -0.25 + 0.029 * sin(2 * a - 0.8) + 0.017 * cos(3 * a + 0.6)
     );
   }
   function level(x, y, side) {
@@ -178,8 +191,8 @@ function synthaseMembrane(g) {
   }
   function point(a, v, side) {
     const r = THREE.MathUtils.lerp(inside(a), outside(a), v);
-    const x = r * Math.cos(a),
-      y = r * Math.sin(a);
+    const x = r * cos(a),
+      y = r * sin(a);
     return [x, y, level(x, y, side)];
   }
   const left = -1.12,
@@ -222,8 +235,8 @@ function synthaseMembrane(g) {
   for (let row = -9; row <= 9; row++)
     for (let column = -9; column <= 9; column++) {
       const phase = column * 2.8 + row * 1.9;
-      const x = 0.069 * (column + 0.5 * (row & 1)) + 0.008 * Math.sin(phase);
-      const y = 0.06 * row + 0.007 * Math.cos(1.8 * phase);
+      const x = 0.069 * (column + 0.5 * (row & 1)) + 0.008 * sin(phase);
+      const y = 0.06 * row + 0.007 * cos(1.8 * phase);
       const a = Math.atan2(y, x),
         r = Math.hypot(x, y);
       if (r < inside(a) + 0.025 || r > outside(a) - 0.024) continue;
@@ -233,7 +246,7 @@ function synthaseMembrane(g) {
           .normalize()
           .multiplyScalar(side);
         orientation.setFromUnitVectors(axis, normal);
-        scale.set(0.02 + 0.003 * Math.cos(phase), 0.019, 0.01);
+        scale.set(0.02 + 0.003 * cos(phase), 0.019, 0.01);
         location.set(x, y, level(x, y, side) - 0.002 * side);
         bin.push(
           dome
@@ -313,15 +326,15 @@ function catalyticDomain(i, compact) {
       0.07 * Math.exp(-(((z - 0.42 - 0.18 * x) / 0.18) ** 2));
     const relief =
       1 +
-      0.042 * Math.sin(4.1 * x + 2.2 * z + center) * Math.cos(4.3 * y - z) +
-      0.022 * Math.sin(5.2 * z - 2.1 * y + x);
+      0.042 * sin(4.1 * x + 2.2 * z + center) * cos(4.3 * y - z) +
+      0.022 * sin(5.2 * z - 2.1 * y + x);
     const radial = 0.147 - 0.026 * z + 0.141 * x * groove * relief;
     const tangent = 0.139 * y * groove * relief * (1 + 0.12 * x);
     const a = center + 0.27 * z + (i % 2 ? 0.05 : -0.035);
     position.setXYZ(
       j,
-      radial * Math.cos(a) - tangent * Math.sin(a),
-      radial * Math.sin(a) + tangent * Math.cos(a),
+      radial * cos(a) - tangent * sin(a),
+      radial * sin(a) + tangent * cos(a),
       0.472 + z * (i % 2 ? 0.18 : 0.199) + 0.016 * x - 0.008 * y,
     );
   }
@@ -364,17 +377,14 @@ function synthaseDomains(g, id, compact = false) {
         const p = ring.getPoint(v),
           a = TAU * u,
           slant = a - 1.9 * p.z;
-        const phase = Math.atan2(Math.sin(slant), Math.cos(slant));
+        const phase = Math.atan2(sin(slant), cos(slant));
         let grooves = 0;
         for (const groove of [-0.84, -0.45, -0.04, 0.39, 0.77])
           grooves += Math.exp(-(((phase - groove) / 0.095) ** 2));
         const r =
-          p.x *
-            (1 +
-              0.04 * Math.sin(3 * slant + 0.3) +
-              0.025 * Math.cos(5 * slant)) -
+          p.x * (1 + 0.04 * sin(3 * slant + 0.3) + 0.025 * cos(5 * slant)) -
           0.015 * grooves * THREE.MathUtils.smoothstep(p.x, 0.125, 0.163);
-        return [r * Math.cos(a), r * Math.sin(a), p.z];
+        return [r * cos(a), r * sin(a), p.z];
       },
       compact ? 36 : 64,
       compact ? 12 : 18,
@@ -407,8 +417,8 @@ function synthaseDomains(g, id, compact = false) {
           (0.035 +
             0.029 * Math.exp(-(((z - 0.11) / 0.062) ** 2)) +
             0.019 * Math.exp(-(((z - 0.31) / 0.066) ** 2))) *
-          (1 + 0.16 * Math.cos(2 * a - 6 * v));
-        return [r * Math.cos(a) + 0.014 * Math.sin(v * 3), r * Math.sin(a), z];
+          (1 + 0.16 * cos(2 * a - 6 * v));
+        return [r * cos(a) + 0.014 * sin(v * 3), r * sin(a), z];
       },
       compact ? 14 : 18,
       compact ? 9 : 15,
@@ -496,9 +506,8 @@ function enlargedCristae(g) {
       ? THREE.MathUtils.lerp(0.035, 0.85, (v - 0.5) * 2)
       : THREE.MathUtils.lerp(-0.85, 0.035, v * 2);
     const y = THREE.MathUtils.lerp(flatY, p.y, envelope);
-    const relief = envelope * (0.87 + 0.13 * Math.cos(2.55 * x + 2.8 * p.y));
-    const bend =
-      0.033 * Math.sin(2.7 * x + 3.1 * y) + 0.021 * x * p.z * envelope;
+    const relief = envelope * (0.87 + 0.13 * cos(2.55 * x + 2.8 * p.y));
+    const bend = 0.033 * sin(2.7 * x + 3.1 * y) + 0.021 * x * p.z * envelope;
     const roundedEnd =
       0.125 *
       THREE.MathUtils.smoothstep(x, 0.49, 0.89) *
@@ -508,18 +517,12 @@ function enlargedCristae(g) {
       y + bend,
       -0.25 +
         p.z * relief +
-        0.048 * Math.sin(2.1 * x + y) +
+        0.048 * sin(2.1 * x + y) +
         0.026 * y * y +
         0.02 * x * y,
     );
   }
-  function frame(x, v) {
-    const along = point(x + 0.001, v).sub(point(x - 0.001, v));
-    const across = point(x, Math.min(1, v + 0.0003)).sub(
-      point(x, Math.max(0, v - 0.0003)),
-    );
-    return { center: point(x, v), normal: along.cross(across).normalize() };
-  }
+  const frame = (x, v) => membraneFrame(point, x, v, -0.0003);
   function leaflet(x, v, side) {
     const { center, normal } = frame(x, v);
     return center.addScaledVector(normal, side * 0.015).toArray();
@@ -545,17 +548,10 @@ function enlargedCristae(g) {
     [cut, back, false, 28],
   ]) {
     const x = (u) => THREE.MathUtils.lerp(start, end, u);
-    for (const side of [-1, 1]) {
-      const face = membranePiece(
-        g,
-        surface((u, v) => leaflet(x(u), v, side), steps, across),
-        side > 0 ? "#c79c75" : "#ab826f",
-        id,
-        { cap },
-      );
-      face.name = side > 0 ? "matrix-face" : "luminal-face";
-      assignCristaRegion(face, (u, v) => region(x(u), v));
-    }
+    bilayerPanel(g, id, (u, v) => frame(x(u), v), steps, across, {
+      cap,
+      lamella: (u, v) => region(x(u), v),
+    });
     for (const edge of [0, 1])
       bilayerEdge(g, (u, side) => leaflet(x(u), edge, side), steps, id, {
         cap,
@@ -636,7 +632,7 @@ function enlargedCristae(g) {
   };
 }
 function crestSynthase(g, fold, angle, scale) {
-  const y = folds[fold] + 0.017 * Math.sin(angle * 2 + fold * 0.7),
+  const y = folds[fold].y + 0.017 * sin(angle * 2 + fold * 0.7),
     t = Math.acos(y / (0.8 * INNER_SCALE)),
     epsilon = 0.0001,
     along = bean(t + epsilon, angle, true).sub(bean(t - epsilon, angle, true)),
@@ -651,22 +647,18 @@ function circularDNA(g, id = "mitoDNA", scale = 1, offset = V(0, 0, 0)) {
   const point = (t, k) => {
     const a = t * TAU,
       phase = a * 24 + k * 2.35,
-      center = V(
-        Math.cos(a) * 0.68,
-        Math.sin(a) * 0.68 * 0.82,
-        0.07 * Math.sin(a * 3),
-      );
+      center = V(cos(a) * 0.68, sin(a) * 0.68 * 0.82, 0.07 * sin(a * 3));
     const tangent = V(
-      -Math.sin(a) * 0.68,
-      Math.cos(a) * 0.68 * 0.82,
-      0.21 * Math.cos(a * 3),
+      -sin(a) * 0.68,
+      cos(a) * 0.68 * 0.82,
+      0.21 * cos(a * 3),
     ).normalize();
-    const normal = V(Math.cos(a), Math.sin(a), 0);
+    const normal = V(cos(a), sin(a), 0);
     normal.addScaledVector(tangent, -normal.dot(tangent)).normalize();
     const binormal = tangent.clone().cross(normal);
     return center
-      .addScaledVector(normal, 0.035 * Math.cos(phase))
-      .addScaledVector(binormal, 0.035 * Math.sin(phase))
+      .addScaledVector(normal, 0.035 * cos(phase))
+      .addScaledVector(binormal, 0.035 * sin(phase))
       .multiplyScalar(scale)
       .add(offset);
   };
@@ -695,22 +687,16 @@ function contents(g, includeDNA = true) {
   for (let row = 0; row < 6; row++)
     for (let k = 0; k < [3, 5, 4, 3, 5, 4][row]; k++) {
       const y =
-          (folds[row] + folds[row + 1]) * 0.5 + 0.018 * Math.sin(k * 3 + row),
-        x = (k - 2) * 0.074 + 0.13 + 0.022 * Math.sin(k * 2.7 + row),
-        z = -0.014 + 0.029 * Math.sin(row * 3 + k);
+          (folds[row].y + folds[row + 1].y) * 0.5 + 0.018 * sin(k * 3 + row),
+        x = (k - 2) * 0.074 + 0.13 + 0.018 * sin(k * 2.7 + row),
+        z = -0.014 + 0.029 * sin(row * 3 + k);
       const p = V(x, y, z);
       for (let j = 0; j < 3; j++)
         ball(
           g,
           p
             .clone()
-            .add(
-              V(
-                Math.cos((j / 3) * TAU) * 0.012,
-                Math.sin((j / 3) * TAU) * 0.012,
-                0,
-              ),
-            ),
+            .add(V(cos((j / 3) * TAU) * 0.012, sin((j / 3) * TAU) * 0.012, 0)),
           [0.016, 0.013, 0.015],
           (k + row) % 3 ? "#b3b7a0" : "#c5bda1",
           "matrix",
@@ -718,7 +704,11 @@ function contents(g, includeDNA = true) {
     }
   for (let i = 0; i < 4; i++) {
     const row = i + 1,
-      p = V(i % 2 ? -0.07 : 0.23, (folds[row] + folds[row + 1]) * 0.5, 0.07);
+      p = V(
+        i % 2 ? -0.07 : 0.23,
+        (folds[row].y + folds[row + 1].y) * 0.5,
+        0.07,
+      );
     ball(g, p, [0.026, 0.021, 0.025], "#b6a8b9", "matrix");
     ball(
       g,
@@ -728,7 +718,7 @@ function contents(g, includeDNA = true) {
       "matrix",
     );
   }
-  if (includeDNA) circularDNA(g, "mitoDNA", 0.19, V(0.095, -0.3, 0.095));
+  if (includeDNA) circularDNA(g, "mitoDNA", 0.19, V(0.06, -0.3, 0.095));
 }
 export function rawMitochondrion({ includeDNA = true } = {}) {
   const g = new THREE.Group();
@@ -771,22 +761,84 @@ export function mergeMitochondrion(g, map = (id) => id) {
   }
   return result;
 }
+const landmark = (zh, en, position) => ({ zh, en, position });
+const details = {
+  mitoOuter: (g) => membrane(g, false),
+  mitoInner(g) {
+    membrane(g, true);
+    for (let i = 0; i < folds.length; i++) {
+      crestSynthase(g, i, Math.PI * 1.5, 0.13);
+    }
+  },
+  matrix(g) {
+    contents(g);
+    g.userData.landmarks = [
+      landmark(
+        "代谢酶（示意）",
+        "Metabolic enzymes (schematic)",
+        [0.11113, 0.30147, 0.02262],
+      ),
+      landmark(
+        "线粒体核糖体（示意）",
+        "Mitochondrial ribosome (schematic)",
+        [0.23123, -0.2884, 0.0946],
+      ),
+    ];
+  },
+  mitoDNA(g) {
+    circularDNA(g);
+    g.rotation.set(0.25, -0.12, -0.14);
+    g.userData.landmarks = [
+      landmark(
+        "糖–磷酸骨架",
+        "Sugar–phosphate backbone",
+        [-0.51311, 0.36105, 0.03679],
+      ),
+      landmark(
+        "碱基对（示意）",
+        "Base pair (schematic)",
+        [0.41447, -0.43458, -0.01161],
+      ),
+    ];
+  },
+  cristae(g) {
+    enlargedCristae(g);
+    g.rotation.set(0.25, -0.65, -0.16);
+    g.userData.landmarks = [
+      landmark("基质侧", "Matrix side", [0.3, 0.36, 0.56]),
+      landmark(
+        "嵴腔 · 通向膜间隙",
+        "Crista lumen → intermembrane space",
+        [-0.85, -0.28, 0.05],
+      ),
+    ];
+  },
+  cristaJunction: addCristaJunction,
+  cristaRim(g, id) {
+    const monomer = new THREE.Group();
+    synthaseDomains(monomer, id, true);
+    addCristaRim(g, monomer);
+  },
+  atpSynthase(g, id) {
+    synthaseMembrane(g);
+    synthaseDomains(g, id);
+    g.rotation.set(-0.25, -0.95, -0.15);
+    g.userData.landmarks = [
+      landmark("F₁ · 基质侧", "F₁ · Matrix side", [0.23948, -0.07449, 0.55987]),
+      landmark(
+        "F₀ · 内膜中",
+        "F₀ · In inner membrane",
+        [0.17328, -0.00128, 0.00188],
+      ),
+      landmark(
+        "膜间隙 / 嵴腔侧",
+        "Intermembrane / crista lumen side",
+        [-0.5, 0, -0.13],
+      ),
+    ];
+  },
+};
 export function mitochondriaDetail(id) {
-  if (
-    ![
-      "mitochondria",
-      "mitoOuter",
-      "mitoInner",
-      "cristae",
-      "cristaJunction",
-      "cristaRim",
-      "matrix",
-      "mitoDNA",
-      "atpSynthase",
-    ].includes(id)
-  )
-    return null;
-  const g = new THREE.Group();
   if (id === "mitochondria") {
     const model = mergeMitochondrion(rawMitochondrion(), (hit) =>
       ["cristae", "atpSynthase"].includes(hit)
@@ -796,83 +848,12 @@ export function mitochondriaDetail(id) {
           : hit,
     );
     model.userData.landmarks = [
-      { zh: "膜间隙", en: "Intermembrane space", position: [-0.244, 0, 0] },
+      landmark("膜间隙", "Intermembrane space", [-0.25, 0, 0]),
     ];
     return model;
   }
-  if (id === "mitoOuter") membrane(g, false);
-  if (id === "mitoInner") {
-    membrane(g, true);
-    for (let i = 0; i < folds.length; i++) {
-      crestSynthase(g, i, Math.PI * 1.5, 0.13);
-    }
-  }
-  if (id === "matrix") {
-    contents(g);
-    g.userData.landmarks = [
-      {
-        zh: "代谢酶（示意）",
-        en: "Metabolic enzymes (schematic)",
-        position: [0.11, 0.3, 0],
-      },
-      {
-        zh: "线粒体核糖体（示意）",
-        en: "Mitochondrial ribosome (schematic)",
-        position: [0.23, -0.29, 0.07],
-      },
-    ];
-  }
-  if (id === "mitoDNA") {
-    circularDNA(g);
-    g.rotation.set(0.25, -0.12, -0.14);
-    g.userData.landmarks = [
-      {
-        zh: "糖–磷酸骨架",
-        en: "Sugar–phosphate backbone",
-        position: [-0.51311, 0.36105, 0.03679],
-      },
-      {
-        zh: "碱基对（示意）",
-        en: "Base pair (schematic)",
-        position: [0.41447, -0.43458, -0.01161],
-      },
-    ];
-  }
-  if (id === "cristae") {
-    enlargedCristae(g);
-    g.rotation.set(0.25, -0.65, -0.16);
-    g.userData.landmarks = [
-      { zh: "基质侧", en: "Matrix side", position: [0.3, 0.36, 0.56] },
-      {
-        zh: "嵴腔 · 通向膜间隙",
-        en: "Crista lumen → intermembrane space",
-        position: [-0.85, -0.28, 0.05],
-      },
-    ];
-  }
-  if (id === "cristaJunction") addCristaJunction(g);
-  if (id === "cristaRim") {
-    const monomer = new THREE.Group();
-    synthaseDomains(monomer, id, true);
-    addCristaRim(g, monomer);
-  }
-  if (id === "atpSynthase") {
-    synthaseMembrane(g);
-    synthaseDomains(g, id);
-    g.rotation.set(-0.25, -0.95, -0.15);
-    g.userData.landmarks = [
-      { zh: "F₁ · 基质侧", en: "F₁ · Matrix side", position: [0, 0, 0.6] },
-      {
-        zh: "F₀ · 内膜中",
-        en: "F₀ · In inner membrane",
-        position: [0.17, 0, 0],
-      },
-      {
-        zh: "膜间隙 / 嵴腔侧",
-        en: "Intermembrane / crista lumen side",
-        position: [-0.5, 0, -0.13],
-      },
-    ];
-  }
+  if (!Object.hasOwn(details, id)) return null;
+  const g = new THREE.Group();
+  details[id](g, id);
   return g;
 }

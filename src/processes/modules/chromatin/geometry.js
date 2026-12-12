@@ -10,11 +10,14 @@ function tube(continuous, parent, material, count = 240, radius = 0.05) {
     sines = new Float64Array(sides);
   for (let j = 0; j < sides; j++) {
     const a = (j * Math.PI * 2) / sides;
-    cosines[j] = radius * Math.cos(a);
-    sines[j] = radius * Math.sin(a);
+    cosines[j] = (continuous ? 1 : radius) * Math.cos(a);
+    sines[j] = (continuous ? 1 : radius) * Math.sin(a);
   }
   const geometry = new THREE.BufferGeometry();
   const positions = new Float32Array((count + 1) * sides * 3);
+  const normals = continuous ? new Float32Array(positions.length) : null;
+  if (normals)
+    geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
   const indices = [];
   for (let i = 0; i < count; i++)
     for (let j = 0; j < sides; j++) {
@@ -27,56 +30,88 @@ function tube(continuous, parent, material, count = 240, radius = 0.05) {
   const mesh = new THREE.Mesh(geometry, material);
   parent.add(mesh);
   const p = new THREE.Vector3(),
-    incoming = new THREE.Vector3(),
-    after = new THREE.Vector3();
-  const tangent = new THREE.Vector3(),
+    next = new THREE.Vector3(),
+    ahead = new THREE.Vector3(),
+    tangent = new THREE.Vector3(),
+    following = new THREE.Vector3(),
     n = new THREE.Vector3(),
     b = new THREE.Vector3();
-  const previous = new THREE.Vector3();
   function update(sample) {
+    let limit = 1;
     if (continuous) {
-      sample(0, after);
-      incoming.set(0, 0, 0);
+      sample(0, p);
+      sample(1 / count, next);
+      tangent.subVectors(next, p).normalize();
+      n.set(tangent.y, -tangent.x, 0).normalize();
+      if (!n.lengthSq()) n.set(0, 1, 0);
     }
     for (let i = 0; i <= count; i++) {
+      let scale = limit;
       if (continuous) {
-        // Bisect adjacent segment directions to transport the strand's frame
-        // across unequal edges. Each ring center is sampled only once.
-        p.copy(after);
-        if (i < count) sample((i + 1) / count, after);
-        b.subVectors(after, p).normalize();
-        tangent.addVectors(incoming, b).normalize();
-        incoming.copy(b);
+        if (i < count) {
+          b.subVectors(next, p);
+          const length = b.length();
+          b.divideScalar(length || 1);
+          if (i + 1 < count) {
+            sample((i + 2) / count, ahead);
+            following.subVectors(ahead, next).normalize().add(b).normalize();
+          } else following.copy(b);
+          // Each ring must stay on its own side of its neighbor's plane.
+          // Its furthest projection onto that normal is r * sin(bend).
+          const cosine = tangent.dot(following);
+          const reach = radius * Math.sqrt(Math.max(0, 1 - cosine * cosine));
+          limit = 1;
+          if (reach > 0) {
+            const ratio = (0.999 * length) / reach;
+            scale = Math.min(scale, ratio * following.dot(b));
+            limit = Math.min(1, ratio * tangent.dot(b));
+          }
+        }
       } else {
-        // Short markers use the pointwise tangent and a fixed reference axis.
         const t = i / count;
         sample(t, p);
-        sample(Math.max(0, t - 0.0001), incoming);
-        sample(Math.min(1, t + 0.0001), after);
-        tangent.subVectors(after, incoming).normalize();
-      }
-      if (continuous && i) {
-        // Reflect in the tangent bisector plane to carry the normal
-        // from the previous ring without introducing axial twist.
-        n.reflect(previous.add(tangent).normalize());
-      } else {
+        sample(Math.max(0, t - 0.0001), next);
+        sample(Math.min(1, t + 0.0001), ahead);
+        tangent.subVectors(ahead, next).normalize();
         b.set(0, 0, 1);
         if (Math.abs(tangent.z) > 0.9) b.set(0, 1, 0);
         n.crossVectors(tangent, b).normalize();
       }
-      if (continuous) previous.copy(tangent);
       b.crossVectors(tangent, n).normalize();
+      const width = radius * scale;
       for (let j = 0; j < sides; j++) {
         const c = cosines[j],
           s = sines[j];
         const k = (i * sides + j) * 3;
-        positions[k] = p.x + n.x * c + b.x * s;
-        positions[k + 1] = p.y + n.y * c + b.y * s;
-        positions[k + 2] = p.z + n.z * c + b.z * s;
+        if (normals) {
+          // Radial shading is independent of the arbitrary triangle diagonal
+          // and of the spacing of samples on either side of a sharp bend.
+          const x = n.x * c + b.x * s,
+            y = n.y * c + b.y * s,
+            z = n.z * c + b.z * s;
+          normals[k] = x;
+          normals[k + 1] = y;
+          normals[k + 2] = z;
+          positions[k] = p.x + x * width;
+          positions[k + 1] = p.y + y * width;
+          positions[k + 2] = p.z + z * width;
+        } else {
+          positions[k] = p.x + n.x * c + b.x * s;
+          positions[k + 1] = p.y + n.y * c + b.y * s;
+          positions[k + 2] = p.z + n.z * c + b.z * s;
+        }
+      }
+      if (continuous && i < count) {
+        // Reflect about the tangent bisector for zero axial twist.
+        n.reflect(tangent.add(following).normalize());
+        tangent.copy(following);
+        p.copy(next);
+        next.copy(ahead);
       }
     }
     geometry.attributes.position.needsUpdate = true;
-    geometry.computeVertexNormals();
+    if (normals) geometry.attributes.normal.needsUpdate = true;
+    else geometry.computeVertexNormals();
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
   }

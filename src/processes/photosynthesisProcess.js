@@ -580,7 +580,8 @@ function create() {
   );
   mesh(
     rotor,
-    new THREE.CylinderGeometry(0.026, 0.034, 0.26, 14),
+    // The lower rim seats inside the helix ring at its stromal end.
+    new THREE.CylinderGeometry(0.026, 0.087, 0.26, 14),
     synthaseMat,
     [0, 0.15, 0],
   );
@@ -700,6 +701,7 @@ function create() {
   }
 
   const flows = [];
+  const arrowGeometry = new THREE.ConeGeometry(0.059, 0.15, 12);
   // Fine, directional guide paths are a diagram overlay, not physical tubes.
   const flow = (points, color, start, count = 2, radius = 0.043) => {
     const routeIndex = flows.length;
@@ -726,11 +728,7 @@ function create() {
       packet.name = `explanatory-flow-${routeIndex}-packet-${i}`;
       packets.push(packet);
     }
-    const arrow = mesh(
-      group,
-      new THREE.ConeGeometry(0.059, 0.15, 12),
-      guideMat,
-    );
+    const arrow = mesh(group, arrowGeometry, guideMat);
     curve.getPoint(0.89, arrow.position);
     arrow.quaternion.setFromUnitVectors(
       new THREE.Vector3(0, 1, 0),
@@ -743,9 +741,7 @@ function create() {
       start,
       radius,
       closed,
-      scratch: new THREE.Vector3(),
     });
-    return flows.at(-1);
   };
 
   flow(
@@ -867,64 +863,23 @@ function create() {
     2,
   );
 
+  // update(0) binds every leader to its transformed object or path.
+  const label = (zh, en = zh) => ({ position: [], text: { zh, en } });
   const labels = [
-    { position: [-2.1, 2.14, 0.1], text: { zh: "光", en: "Light" } },
-    {
-      position: [-2.1, -0.73, 0.49],
-      text: {
-        zh: "类囊体膜 · 光反应",
-        en: "Thylakoid membrane · light reactions",
-      },
-    },
-    {
-      position: [-1.56, 0.04, 0.48],
-      text: { zh: "类囊体腔", en: "Thylakoid lumen" },
-    },
-    {
-      position: [-3.07, -1.01, 0.59],
-      text: { zh: "H₂O → O₂", en: "H₂O → O₂" },
-    },
-    {
-      position: [0.17, 1.22, 0.3],
-      text: { zh: "ATP · NADPH", en: "ATP · NADPH" },
-    },
-    {
-      position: [1.34, -0.03, 0.62],
-      text: { zh: "基质 · 卡尔文循环", en: "Stroma · Calvin cycle" },
-    },
-    { position: [2.94, 1.5, 0.49], text: { zh: "CO₂", en: "CO₂" } },
-    {
-      position: [2.92, -1.17, 0.61],
-      text: { zh: "G3P · 糖的前体", en: "G3P · sugar precursor" },
-    },
-    {
-      position: [0.03, -1.25, 0.46],
-      text: { zh: "ADP + Pi · NADP⁺", en: "ADP + Pi · NADP⁺" },
-    },
+    label("光", "Light"),
+    label("类囊体膜 · 光反应", "Thylakoid membrane · light reactions"),
+    label("类囊体腔", "Thylakoid lumen"),
+    label("H₂O → O₂"),
+    label("ATP · NADPH"),
+    label("基质 · 卡尔文循环", "Stroma · Calvin cycle"),
+    label("CO₂"),
+    label("G3P · 糖的前体", "G3P · sugar precursor"),
+    label("ADP + Pi · NADP⁺"),
+    { ...label("光系统 II", "Photosystem II"), priority: 1 },
+    { ...label("光系统 I", "Photosystem I"), priority: 1 },
+    { ...label("ATP 合酶", "ATP synthase"), priority: 1 },
+    { ...label("Rubisco"), priority: 1 },
   ];
-
-  labels.push(
-    {
-      position: [-2.15, 1.01, 0.15],
-      text: { zh: "光系统 II", en: "Photosystem II" },
-      priority: 1,
-    },
-    {
-      position: [-1.45, 0.39, 0.4],
-      text: { zh: "光系统 I", en: "Photosystem I" },
-      priority: 1,
-    },
-    {
-      position: [-0.87, 0.84, 0.02],
-      text: { zh: "ATP 合酶", en: "ATP synthase" },
-      priority: 1,
-    },
-    {
-      position: [1.34, 0.99, 0.2],
-      text: { zh: "Rubisco", en: "Rubisco" },
-      priority: 1,
-    },
-  );
   const labelPoint = new THREE.Vector3();
   const labelMatrices = labelMatrixSync();
   const anchorObject = (index, object) => {
@@ -962,8 +917,7 @@ function create() {
           : ramp(distance, 0, 0.09) * (1 - ramp(distance, 0.9, 1));
         const extent = active * pulse;
         packet.visible = extent > 0.001;
-        f.curve.getPoint(distance, f.scratch);
-        packet.position.copy(f.scratch);
+        f.curve.getPoint(distance, packet.position);
         packet.scale.setScalar(extent * f.radius);
       }
     }

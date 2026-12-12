@@ -214,10 +214,11 @@ export function thylakoidNetwork({ single = false, leaf = false } = {}) {
         ? { transparent: true, opacity: 0.17, depthWrite: false }
         : {},
     ).userData.cutOnly = true;
-  g.userData.partAnchors = {
-    granum: [-0.85, 0.26, 0.065],
-    stromaLamella: [0, -0.23, 0.065],
-  };
+  if (!leaf && !single)
+    g.userData.partAnchors = {
+      granum: [-0.85, 0.26, 0.065],
+      stromaLamella: [0, -0.3, 0.04],
+    };
   g.userData.landmarks = [
     {
       zh: "连通的类囊体腔",
@@ -230,7 +231,6 @@ export function thylakoidNetwork({ single = false, leaf = false } = {}) {
       position: [single ? 0.35 : 1.06, 0.44, 0.08],
     },
   ];
-  if (leaf) g.userData.partAnchors = {};
   g.rotation.set(0.38, -0.18, 0.05);
   return g;
 }
@@ -244,11 +244,11 @@ function envelope() {
   });
   g.userData.landmarks = [
     { zh: "外膜", en: "Outer membrane", position: [-1.25, 0.22, 0.28] },
-    { zh: "膜间隙", en: "Intermembrane space", position: [0, 0.54, 0.34] },
+    { zh: "膜间隙", en: "Intermembrane space", position: [0, 0.56, 0.26] },
     {
       zh: "内膜 · 包围基质",
       en: "Inner membrane · Encloses stroma",
-      position: [1.07, -0.1, 0.27],
+      position: [1.12, -0.14, 0.24],
     },
   ];
   g.rotation.set(0.18, -0.3, 0.13);
@@ -331,7 +331,7 @@ export function chloroplastAssembly() {
   g.userData.partAnchors = {
     chloroplastEnvelope: [-1.22, 0.31, 0.24],
     thylakoids: [0.64, 0.2, 0.052],
-    stroma: [-0.24, -0.43, 0.11],
+    stroma: [-0.15, -0.42, 0.1],
   };
   g.rotation.set(0.22, -0.2, 0.15);
   return g;

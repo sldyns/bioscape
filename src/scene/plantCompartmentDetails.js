@@ -121,25 +121,30 @@ function plasmaPump() {
     tube(g, points, 0.019, h % 2 ? "#b49b79" : "#cbb58c", "plasmaPump");
   }
   for (const [p, s, c] of [
-    [[0.08, -0.51, 0], [0.24, 0.21, 0.22], "#beaa88"],
-    [[-0.2, -0.55, 0.08], [0.16, 0.2, 0.18], "#a9957c"],
-    [[0.26, -0.49, 0.08], [0.17, 0.17, 0.16], "#d1bd96"],
+    [[0.08, -0.44, 0], [0.24, 0.24, 0.22], "#beaa88"],
+    [[-0.2, -0.48, 0.08], [0.16, 0.24, 0.18], "#a9957c"],
+    [[0.26, -0.45, 0.08], [0.17, 0.21, 0.16], "#d1bd96"],
   ])
     ball(g, p, s, c, "plasmaPump");
-  for (let j = 0; j < 7; j++)
+  // Contours on the cytosolic domain, following its ellipsoidal surface.
+  for (let j = -3; j <= 3; j++) {
+    const y = j * 0.24,
+      r = Math.sqrt(1 - y * y);
     tube(
       g,
-      Array.from({ length: 20 }, (_, i) =>
-        V(
-          -0.1 + 0.2 * Math.cos((i / 19) * 2.4 + j * 0.4),
-          -0.52 + 0.14 * Math.sin((i / 19) * 2.4 + j * 0.4),
-          0.19 + 0.012 * j,
-        ),
-      ),
+      Array.from({ length: 20 }, (_, i) => {
+        const a = (i / 19) * 2.4 - 1.2;
+        return V(
+          0.08 + 0.24 * r * Math.sin(a),
+          -0.44 + 0.24 * y,
+          0.22 * r * Math.cos(a),
+        );
+      }),
       0.009,
       "#98896f",
       "plasmaPump",
     );
+  }
   tube(
     g,
     [
@@ -163,7 +168,7 @@ function plasmaPump() {
     {
       zh: "ATP供能的细胞质结构域",
       en: "Cytosolic ATP-powered domains",
-      position: [-0.2, -0.55, 0.18],
+      position: [-0.2, -0.48, 0.26],
     },
     {
       zh: "H⁺泵向细胞壁侧",
@@ -175,8 +180,7 @@ function plasmaPump() {
 }
 function vacuolarPump() {
   const g = new T.Group();
-  const unit = protonPump(g, "vacuolarPump");
-  unit.scale.setScalar(0.85);
+  protonPump(g, "vacuolarPump").scale.setScalar(0.85);
   for (let i = 0; i < 8; i++) {
     const a = (i * TAU) / 8;
     tube(
@@ -231,19 +235,16 @@ function membranePatch(id) {
   const g = new T.Group(),
     tonoplast = id === "tonoplast",
     pumpId = tonoplast ? "vacuolarPump" : "plasmaPump";
-  const footprints = [
-    [-0.59, 0, 0.28],
-    [0.61, 0, 0.35],
-  ];
-  const height = (x, z) => 0.025 * Math.sin(x * 3 + z * 2);
   for (let x = -9; x <= 9; x++)
     for (let z = -5; z <= 5; z++) {
       const px = x * 0.125,
         pz = z * 0.125;
-      if (footprints.some(([cx, cz, r]) => Math.hypot(px - cx, pz - cz) < r))
+      // Keep both leaflets clear of the pump and aquaporin footprints.
+      if (Math.hypot(px + 0.59, pz) < 0.28 || Math.hypot(px - 0.61, pz) < 0.35)
         continue;
+      const height = 0.025 * Math.sin(px * 3 + pz * 2);
       for (const side of [-1, 1]) {
-        const y = height(px, pz) + side * 0.21;
+        const y = height + side * 0.21;
         ball(
           g,
           [px, y, pz],
@@ -345,12 +346,12 @@ function cellSap() {
     }
   }
   g.userData.landmarks = [
-    { zh: "水：溶剂", en: "Water: the solvent", position: [-0.7, 0.35, 0.25] },
-    { zh: "溶解的离子", en: "Dissolved ions", position: [0.7, -0.4, 0.23] },
+    { zh: "水：溶剂", en: "Water: the solvent", position: [-0.4, -0.21, 0.31] },
+    { zh: "溶解的离子", en: "Dissolved ions", position: [0.52, 0, 0.34] },
     {
       zh: "糖等小分子（示意）",
       en: "Sugars and other small solutes",
-      position: [0.48, 0.35, 0.46],
+      position: [0.48, 0.49, 0.46],
     },
   ];
   return g;

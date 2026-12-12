@@ -11,7 +11,7 @@ import {
   vesicle,
   addMesh,
 } from "./microbeGeometry";
-import { place } from "./specimenGeometry";
+import { place, setHit } from "./specimenGeometry";
 import { poreComplex } from "./nuclearBodies";
 import { parameciumNuclearField } from "./parameciumNuclearFields";
 import { chromatinDetail } from "./chromatinDetails";
@@ -47,7 +47,7 @@ function bodyPoint(t, a) {
 function longitudinalBodyPoint(u, v) {
   return deformBody(ellipticalPoint(bodyRadii, u, v));
 }
-function inBodyOpening(u, v, margin = 1) {
+function inBodyOpening(u, v, margin) {
   return bodyHoles.some(
     ({ center, radii }) =>
       Math.hypot((u - center[0]) / radii[0], (v - center[1]) / radii[1]) <
@@ -271,12 +271,33 @@ function doubletShapes(aRadius, spacing) {
   sharedAArc(-bottom.aAngle, -top.aAngle);
   return { A: aShape, B: new T.Shape(points) };
 }
-function axonemeMembers(
-  g,
-  { radius = 0.65, tubeRadius = 0.082, length = 2.2, bend = null } = {},
-) {
-  const spacing = tubeRadius * (0.115 / 0.082),
-    members = [];
+// Weld the seam before bending, so shared vertices follow exactly one centreline.
+function ciliaryMesh(geometry, bend) {
+  geometry.deleteAttribute("normal");
+  geometry.deleteAttribute("uv");
+  const indexed = mergeVertices(geometry, 1e-7);
+  geometry.dispose();
+  if (bend) {
+    const p = indexed.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const t = (p.getY(i) + 0.9) / 1.8;
+      p.setXYZ(
+        i,
+        p.getX(i) + 0.32 * t * t,
+        1.8 * t - 0.65,
+        p.getZ(i) + 0.075 * Math.sin(t * Math.PI),
+      );
+    }
+  }
+  indexed.computeVertexNormals();
+  return indexed;
+}
+function axonemeMembers(g, bend = false) {
+  const radius = bend ? 0.047 : 0.65,
+    tubeRadius = bend ? 0.0055 : 0.082,
+    length = bend ? 1.8 : 2.2,
+    spacing = tubeRadius * (0.115 / 0.082),
+    shapes = doubletShapes(tubeRadius, spacing);
   const addMember = (
     shape,
     color,
@@ -295,38 +316,18 @@ function axonemeMembers(
     geometry.rotateX(Math.PI / 2);
     geometry.rotateY(angle);
     geometry.translate(...center.toArray());
-    if (bend) {
-      const p = geometry.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const t = (p.getY(i) + length / 2) / length;
-        const centerline = bend(t);
-        p.setXYZ(
-          i,
-          p.getX(i) + centerline.x,
-          centerline.y,
-          p.getZ(i) + centerline.z,
-        );
-      }
-      geometry.computeVertexNormals();
-    }
-    geometry.deleteAttribute("normal");
-    geometry.deleteAttribute("uv");
-    const indexed = mergeVertices(geometry, 1e-7);
-    indexed.computeVertexNormals();
-    geometry.dispose();
+    const indexed = ciliaryMesh(geometry, bend);
     const m = addMesh(g, indexed, color, "paraAxoneme");
     Object.assign(m.userData, { axonemeMember: member, doubletIndex });
-    members.push(m);
   };
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * TAU,
       p = V(radius * Math.cos(a), 0, radius * Math.sin(a));
-    const shapes = doubletShapes(tubeRadius, spacing),
-      angle = -a - Math.PI / 2;
+    const angle = -a - Math.PI / 2;
     addMember(shapes.A, "#98aec0", p, angle, "A", i);
     addMember(shapes.B, "#afc4bf", p, angle, "B", i);
   }
-  for (const x of [-tubeRadius * (0.115 / 0.082), tubeRadius * (0.115 / 0.082)])
+  for (const x of [-spacing, spacing])
     addMember(
       axonemeTubeShape(tubeRadius * (0.075 / 0.082)),
       "#bcb393",
@@ -334,7 +335,6 @@ function axonemeMembers(
       0,
       "central",
     );
-  return members;
 }
 function axoneme() {
   const g = new T.Group(),
@@ -442,7 +442,7 @@ function axoneme() {
     {
       zh: "2根中央微管",
       en: "Two central microtubules",
-      position: [0, 0.8, 0],
+      position: [-0.115, 0.8, 0.075],
     },
     {
       zh: "动力蛋白与连接结构（示意）",
@@ -454,38 +454,44 @@ function axoneme() {
 }
 function cilia() {
   const g = new T.Group();
+  // Close both ends, leaving the distal cap beyond the microtubule tips.
+  const envelope = ciliaryMesh(
+    new T.CapsuleGeometry(0.075, 1.8, 4, 10, 94),
+    true,
+  );
+  // Welding each pole collapses half of the triangles on its final strip.
+  const indices = envelope.index.array,
+    faces = [];
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = indices[i],
+      b = indices[i + 1],
+      c = indices[i + 2];
+    if (a !== b && b !== c && a !== c) faces.push(a, b, c);
+  }
+  envelope.setIndex(faces);
   for (let j = 0; j < 5; j++) {
     const x = (j - 2) * 0.4;
-    const pts = Array.from({ length: 34 }, (_, i) => {
-      const t = i / 33;
-      return V(x + 0.32 * t * t, 1.8 * t - 0.65, 0.075 * Math.sin(t * Math.PI));
-    });
-    const membrane = tube(g, pts, 0.075, "#a9c0b8", "paraCilia");
+    const membrane = addMesh(g, envelope, "#a9c0b8", "paraCilia");
+    membrane.position.x = x;
     // One enlarged translucent cilium reveals the same 9 + 2 plan as its detail.
     // The other cilia retain their membrane silhouette so the row stays legible.
     if (j === 2) {
       membrane.material.transparent = true;
       membrane.material.opacity = 0.23;
       membrane.material.depthWrite = false;
-      axonemeMembers(g, {
-        radius: 0.047,
-        tubeRadius: 0.0055,
-        length: 1.8,
-        bend: (t) =>
-          V(x + 0.32 * t * t, 1.8 * t - 0.65, 0.075 * Math.sin(t * Math.PI)),
-      });
+      axonemeMembers(g, true);
     }
     ball(g, [x, -0.71, 0], [0.09, 0.14, 0.09], "#aeb5bf", "paraCilia");
     const collar = ring(g, [x, -0.63, 0], 0.087, 0.014, "#9caaa9", "paraCilia");
     collar.rotation.x = Math.PI / 2;
   }
-  g.userData.partAnchors = { paraAxoneme: [0.16, 0.55, 0.06] };
+  g.userData.partAnchors = { paraAxoneme: [0.16, 0.55, 0.025] };
   g.userData.landmarks = [
-    { zh: "纤毛膜", en: "Ciliary membrane", position: [-0.62, 0.65, 0] },
+    { zh: "纤毛膜", en: "Ciliary membrane", position: [-0.62, 0.65, 0.129] },
     {
       zh: "基体（示意）",
       en: "Basal body (schematic)",
-      position: [-0.4, -0.72, 0],
+      position: [-0.4, -0.72, 0.09],
     },
   ];
   return g;
@@ -1091,7 +1097,7 @@ function paramecium() {
   }
   g.userData.partAnchors = {
     paraSurface: [-1, 1, 0],
-    paraCilia: [1.24, 0.1, 0.04],
+    paraCilia: [1.187, 0.125, 0.201],
     paraOral: openings.get("oral").center.toArray(),
     paraFood: [0.46, -0.68, 0.4],
     paraContractile: openings
@@ -1102,7 +1108,7 @@ function paramecium() {
     paraMacro: [-0.3, 0.13, 0.4],
     paraMicro: [0.3, 0.6, 0.4],
     paraTrichocysts: [-0.98, -0.4, 0.06],
-    paraMito: [0.6, -1.4, 0.1],
+    paraMito: [0.58, -1.41, -0.099],
   };
   return g;
 }
@@ -1125,14 +1131,16 @@ function nuclearEnvelopePatch(id) {
   const g = new T.Group(),
     shape = new T.Shape();
   shape.moveTo(-1.32, -0.8);
-  shape.lineTo(1.32, -0.8);
-  shape.quadraticCurveTo(1.45, -0.8, 1.45, -0.67);
-  shape.lineTo(1.45, 0.67);
-  shape.quadraticCurveTo(1.45, 0.8, 1.32, 0.8);
-  shape.lineTo(-1.32, 0.8);
-  shape.quadraticCurveTo(-1.45, 0.8, -1.45, 0.67);
-  shape.lineTo(-1.45, -0.67);
-  shape.quadraticCurveTo(-1.45, -0.8, -1.32, -0.8);
+  for (const sign of [1, -1]) {
+    const x = sign * 1.32,
+      y = sign * 0.67,
+      w = sign * 1.45,
+      h = sign * 0.8;
+    shape.lineTo(x, -h);
+    shape.quadraticCurveTo(w, -h, w, -y);
+    shape.lineTo(w, y);
+    shape.quadraticCurveTo(w, h, x, h);
+  }
   const hole = new T.Path();
   hole.absarc(0, 0, 0.3, 0, TAU, true);
   shape.holes.push(hole);
@@ -1183,12 +1191,11 @@ function nuclearPoreDetail(id) {
 }
 function nuclearChromatinDetail(id) {
   const g = chromatinDetail("chromatin");
-  g.traverse((m) => {
-    if (m.isMesh) m.userData.hitId = id;
-  });
+  const { nucleosome, dna } = g.userData.partAnchors;
+  setHit(g, id);
   g.userData.landmarks = [
-    { zh: "DNA与组蛋白", en: "DNA and histones", position: [-0.55, 1.12, 0.2] },
-    { zh: "连接DNA", en: "Linker DNA", position: [0.1, 1.04, 0.1] },
+    { zh: "DNA与组蛋白", en: "DNA and histones", position: nucleosome },
+    { zh: "连接DNA", en: "Linker DNA", position: dna },
   ];
   return g;
 }
@@ -1250,14 +1257,17 @@ function nucleolarCondensate(id) {
   ];
   return g;
 }
-// Shared schematic components retain taxon-specific IDs and descriptions.
-export function microbeNucleusPart(id, kind) {
-  if (kind === "envelope") return nuclearEnvelopePatch(id);
-  if (kind === "pores") return nuclearPoreDetail(id);
-  if (kind === "chromatin") return nuclearChromatinDetail(id);
-  if (kind === "nucleolus") {
-    const g = nucleolarCondensate(id);
-    if (id === "yeastNucleolus") {
+// Resolve each yeast nucleus detail by its catalog ID, keeping the shared geometry.
+export function yeastNucleusPart(id) {
+  switch (id) {
+    case "yeastNuclearEnvelope":
+      return nuclearEnvelopePatch(id);
+    case "yeastNuclearPores":
+      return nuclearPoreDetail(id);
+    case "yeastChromatin":
+      return nuclearChromatinDetail(id);
+    case "yeastNucleolus": {
+      const g = nucleolarCondensate(id);
       // Yeast EM identifies an envelope-associated crescent; bending the same
       // fibrogranular aggregate preserves detail without adding a false shell.
       const crescent = (p) => {
@@ -1287,10 +1297,11 @@ export function microbeNucleusPart(id, kind) {
         ...mark,
         position: crescent(V(...mark.position)).toArray(),
       }));
+      return g;
     }
-    return g;
+    default:
+      return null;
   }
-  return null;
 }
 export function parameciumDetail(id) {
   switch (id) {
@@ -1322,7 +1333,7 @@ export function parameciumDetail(id) {
     case "paraMicroPores":
       return nuclearPoreDetail(id);
     case "paraMacroNucleoli":
-      return microbeNucleusPart(id, "nucleolus");
+      return nucleolarCondensate(id);
     case "paraTrichocysts":
       return trichocyst();
     case "paraMito":

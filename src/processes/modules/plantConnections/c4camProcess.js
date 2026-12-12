@@ -13,9 +13,7 @@ function create() {
     captureMat = material("#9389a8"),
     membrane = material("#a4bda9"),
     wallMat = material("#d0c6a4");
-  const green = material("#739773"),
-    cristaMat = material("#ba9089"),
-    gold = material("#c8a365");
+  const gold = material("#c8a365");
   const box = new THREE.BoxGeometry(1, 1, 1),
     backSphere = new THREE.SphereGeometry(1, 36, 24, Math.PI, Math.PI);
   const slab = (pos, size, mat, parent) => {
@@ -370,11 +368,11 @@ function create() {
   }
   // Epidermal stomatal inset is explicitly separate from the mesophyll cell.
   const guardShape = new THREE.Shape();
-  guardShape.moveTo(-0.3, -0.18);
-  guardShape.bezierCurveTo(-0.54, -0.04, -0.47, 0.19, -0.19, 0.2);
-  guardShape.bezierCurveTo(0.16, 0.21, 0.43, 0.09, 0.32, -0.12);
-  guardShape.bezierCurveTo(0.19, -0.02, 0.04, 0.01, -0.1, -0.045);
-  guardShape.bezierCurveTo(-0.21, -0.09, -0.24, -0.15, -0.3, -0.18);
+  guardShape.moveTo(-0.3, -0.08);
+  guardShape.bezierCurveTo(-0.54, 0.01, -0.47, 0.24, -0.19, 0.25);
+  guardShape.bezierCurveTo(0.16, 0.26, 0.43, 0.09, 0.32, -0.08);
+  guardShape.bezierCurveTo(0.19, -0.078, 0.04, -0.074, -0.1, -0.076);
+  guardShape.bezierCurveTo(-0.21, -0.078, -0.24, -0.08, -0.3, -0.08);
   const guardGeo = new THREE.ExtrudeGeometry(guardShape, {
     depth: 0.1,
     bevelEnabled: true,
@@ -388,10 +386,12 @@ function create() {
   for (const side of [-1, 1]) {
     const g = new THREE.Group();
     cam.add(g);
-    g.position.set(side < 0 ? -2.65 : -1.75, 2.7, 0.14);
+    g.position.set(-2.2, 2.7, 0.14);
     g.name = "kidney-shaped-guard-cell-inset";
-    const body = mesh(guardGeo, material("#7f9f7c"), [0, 0, 0], g);
-    body.scale.x = side < 0 ? 1 : -1;
+    // Mirror each complete cell with its concave edge facing the aperture.
+    g.rotation.z = Math.PI / 2;
+    g.scale.y = -side;
+    mesh(guardGeo, material("#7f9f7c"), [0, 0, 0], g);
     for (let i = 0; i < 3; i++)
       ball(
         [-0.22 + i * 0.15, 0.095, 0.135],
@@ -401,9 +401,9 @@ function create() {
       );
     tube(
       [
-        [-0.2, -0.06, 0.125],
-        [0, 0.015, 0.13],
-        [0.21, -0.012, 0.13],
+        [-0.2, -0.016, 0.125],
+        [0, 0.04, 0.13],
+        [0.21, -0.01, 0.13],
       ],
       0.025,
       material("#bcc69a"),
@@ -440,7 +440,7 @@ function create() {
       [-2.65, 1.2, 0.53],
       [-2.48, 1.2, 0.53],
       [-2.31, 1.2, 0.53],
-      [-3.5, 2.65, 0.53],
+      [-2.14, 2.65, 0.53],
     ],
     [
       0.16,
@@ -674,7 +674,7 @@ function create() {
   const updateBonds = (atoms, bonds, p, release) => {
     for (let i = 0; i < 3; i++) {
       const o = bonds[i];
-      bondDirection.copy(atoms[i + 1].position).sub(atoms[i].position);
+      bondDirection.subVectors(atoms[i + 1].position, atoms[i].position);
       o.position.copy(atoms[i].position).addScaledVector(bondDirection, 0.5);
       o.scale.set(0.025, bondDirection.length(), 0.025);
       o.quaternion.setFromUnitVectors(bondAxis, bondDirection.normalize());
@@ -695,10 +695,11 @@ function create() {
     // These are storage-volume markers, not the four tracked carbon atoms.
     // Radius .2 → .36 keeps even the peak inside the actual inner tonoplast;
     // .2 → 1 would cross both the displayed back wall and the implied front.
-    for (let i = 0; i < reserves.length; i++)
-      reserves[i].scale.setScalar(0.2 + 0.16 * reserve);
-    guardLeft.position.x = -2.65 + 0.24 * day;
-    guardRight.position.x = -1.75 - 0.24 * day;
+    const radius = 0.2 + 0.16 * reserve;
+    for (const marker of reserves) marker.scale.setScalar(radius);
+    const halfGap = 0.31 - 0.2 * day;
+    guardLeft.position.x = -2.2 - halfGap;
+    guardRight.position.x = -2.2 + halfGap;
     sun.visible = day >= 0.5;
     moon.visible = day < 0.5;
     c4ATP.position.set(

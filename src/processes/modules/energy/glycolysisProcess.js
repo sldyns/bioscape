@@ -122,13 +122,12 @@ function create() {
     enzymeLobes.push({ left, right });
     // Both banks point the ribose linker inward toward the mobile phosphate.
     function adp(x, y) {
-      const core = details.nucleotide(group, [side * x, y, 0], 0.68);
+      // A single straight connector passes through alpha and ends at beta.
+      const beta = [-0.77, -0.33, side * 0.1];
+      const core = details.nucleotide(group, [side * x, y, 0], 0.68, beta);
       core.rotation.set(0, side < 0 ? Math.PI : 0, -0.4);
-      const alpha = [side * (x - 0.384), y, 0];
-      const beta = [side * (x - 0.57), y, 0.07];
-      segment(alpha, beta, 0.018, bondMat);
-      details.phosphate(group, alpha, 0.58);
-      details.phosphate(group, beta, 0.58);
+      details.phosphate(core, [-0.52, -0.272, side * 0.042], 0.85);
+      details.phosphate(core, beta, 0.85);
       return core.children[1];
     }
     for (const [row, y] of [-0.2, -1.6].entries()) {
@@ -150,6 +149,12 @@ function create() {
     [0, -2.7, -0.4],
   );
   plane.rotation.x = 0.08;
+  // Each reaction bank needs its own mutable leader. Only the two context
+  // labels have static coordinates; update(0) sets every object anchor.
+  const pair = (zh, en, priority) => [
+    label([], zh, en, priority),
+    label([], zh, en, priority),
+  ];
   const labels = [
     label(
       [0, 2.7, 0],
@@ -157,29 +162,24 @@ function create() {
       "Cytosol · six-carbon bookkeeping",
       2,
     ),
-    label([0, 2.25, 0], "葡萄糖 · 6 C", "Glucose · 6 C", 2),
-    label([-3.4, 2.4, 0], "投入 ATP", "ATP invested", 1),
-    label([3.4, 2.4, 0], "投入 ATP", "ATP invested", 1),
-    label([-1.65, 0.68, 0], "三碳中间体", "Three-carbon intermediate", 2),
-    label([1.65, 0.68, 0], "三碳中间体", "Three-carbon intermediate", 2),
+    label([], "葡萄糖 · 6 C", "Glucose · 6 C", 2),
+    ...pair("投入 ATP", "ATP invested", 1),
+    ...pair("三碳中间体", "Three-carbon intermediate", 2),
     label(
-      [0, -0.45, 0.3],
+      [],
       "磷酸基团转移 · 放大示意",
       "Phosphate transfer · enlarged schematic",
       1,
     ),
-    label([-3.5, 0.22, 0], "ADP → ATP", "ADP → ATP", 2),
-    label([3.5, 0.22, 0], "ADP → ATP", "ADP → ATP", 2),
-    label([-3.5, -1.27, 0], "第二次 ADP → ATP", "Second ADP → ATP", 1),
-    label([3.5, -1.27, 0], "第二次 ADP → ATP", "Second ADP → ATP", 1),
+    ...pair("ADP → ATP", "ADP → ATP", 2),
+    ...pair("第二次 ADP → ATP", "Second ADP → ATP", 1),
     label(
       [0, -2.78, 0.4],
       "每葡萄糖：净 2 ATP · 2 NADH · 2 丙酮酸",
       "Per glucose: net 2 ATP · 2 NADH · 2 pyruvate",
       2,
     ),
-    label([-2.55, 1.13, 0.2], "NAD⁺ → NADH", "NAD⁺ → NADH", 1),
-    label([2.55, 1.13, 0.2], "NAD⁺ → NADH", "NAD⁺ → NADH", 1),
+    ...pair("NAD⁺ → NADH", "NAD⁺ → NADH", 1),
   ];
   labels[0].annotationKind = "context";
   labels[11].annotationKind = "context";
@@ -225,12 +225,20 @@ function create() {
       o.quaternion.setFromUnitVectors(up, vector.normalize());
       o.visible = i !== 2 || split < 0.25;
     }
-    const invest = ease(p, 0.06, 0.24),
-      oxidize = ease(p, 0.43, 0.55),
+    const oxidize = ease(p, 0.43, 0.55),
       first = ease(p, 0.58, 0.71),
       rearrange = ease(p, 0.715, 0.75),
       second = ease(p, 0.78, 0.91);
+    // Both enzyme clefts follow the same two ATP-yielding reaction windows.
+    const close =
+      Math.sin(Math.PI * ease(p, 0.54, 0.74)) +
+      Math.sin(Math.PI * ease(p, 0.76, 0.95));
     for (let i = 0; i < 2; i++) {
+      // Stagger the two investments. Each incoming group becomes part of
+      // the substrate as soon as its own transfer finishes.
+      const arrival = i ? 0.15 : 0.24;
+      const invest = ease(p, i ? 0.06 : 0.15, arrival);
+      const invested = p >= arrival;
       const side = i ? 1 : -1,
         end = positions[i ? 5 : 0],
         other = positions[i ? 3 : 2],
@@ -250,13 +258,13 @@ function create() {
         2 + (sy - 2) * invest,
         0.12,
       );
-      investmentP[i].visible = p < 0.24;
+      investmentP[i].visible = !invested;
       substrateP[i].position.set(
         sx + (side * 2.59 - sx) * second,
         sy + (-1.6 - sy) * second,
         0.12,
       );
-      substrateP[i].visible = p >= 0.24;
+      substrateP[i].visible = invested;
       const ax = other.x - side * 0.24,
         ay = other.y + 0.15;
       const ox = side * 2.65 + (ax - side * 2.65) * oxidize,
@@ -277,7 +285,7 @@ function create() {
         link.quaternion.setFromUnitVectors(up, vector.normalize());
         link.visible = which
           ? p > 0.54 && p <= 0.58
-          : p >= 0.24 && p <= 0.78 && !(p > 0.715 && p < 0.75);
+          : invested && p <= 0.78 && !(p > 0.715 && p < 0.75);
       }
       nad[i].position.set(
         side * (1.5 + 0.95 * oxidize),
@@ -285,10 +293,6 @@ function create() {
         0.25,
       );
       nad[i].visible = p > 0.42;
-      // Separate closure/reopening for the two ATP-yielding reaction windows.
-      const close =
-        Math.sin(Math.PI * ease(p, 0.54, 0.74)) +
-        Math.sin(Math.PI * ease(p, 0.76, 0.95));
       enzymeLobes[i].left.position.x = -0.58 + 0.12 * close;
       enzymeLobes[i].right.position.x = 0.58 - 0.12 * close;
     }
@@ -337,7 +341,7 @@ function create() {
       compartment: "cytosol",
       carbonCount: 6,
       carbonProducts: split > 0.99 ? [3, 3] : [6],
-      atpInvested: p >= 0.24 ? 2 : p > 0.06 ? 1 : 0,
+      atpInvested: p >= 0.24 ? 2 : p >= 0.15 ? 1 : 0,
       atpProduced: p >= 0.91 ? 4 : p >= 0.71 ? 2 : 0,
       netATP: p >= 0.91 ? 2 : null,
       nadhProduced: p >= 0.55 ? 2 : 0,

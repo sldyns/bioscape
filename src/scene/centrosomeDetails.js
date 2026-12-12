@@ -33,7 +33,7 @@ export function tripletAssembly({
         for (let j = 0; j < 18; j++) {
           const m = bead(j % 2 ? colors[k] : "#e3d2ad");
           m.position.set(x, y + ((j - 8.5) * L) / 18, z);
-          m.scale.set(r * 0.2, L / 37, r * 0.2);
+          m.scale.set(r * 0.2, L / 36, r * 0.2);
           m.userData.protofilament = p;
         }
       else
@@ -52,52 +52,50 @@ function centriole(id, mother = false) {
   const g = new THREE.Group(),
     radius = 0.55,
     tilt = 0.9,
-    template = tripletAssembly({ length: 1.8, r: 0.115, id, distal: true });
+    r = 0.115,
+    template = tripletAssembly({ length: 1.8, r, id, distal: true });
+  // Each triplet carries the same pair of C-to-A links and, on the
+  // mother centriole, one distal appendage. Rotate one sector into place.
+  const sector = new THREE.Group();
+  if (mother)
+    tube(
+      sector,
+      [
+        [0.681, 0.58, 0],
+        [0.74, 0.65, 0],
+        [0.83, 0.53, 0],
+      ],
+      0.032,
+      "#cbb788",
+      id,
+      32,
+    );
+  const angle = TAU / 9,
+    cOffset = 2 * r * 1.6,
+    c = V(radius + Math.cos(tilt) * cOffset, 0, -Math.sin(tilt) * cOffset),
+    next = V(Math.cos(angle) * radius, 0, -Math.sin(angle) * radius),
+    direction = next.clone().sub(c).normalize(),
+    start = c.addScaledVector(direction, r),
+    end = next.addScaledVector(direction, -r),
+    middle = start.clone().lerp(end, 0.5);
+  middle.y = 0.035;
+  const link = tube(sector, [start, middle, end], 0.019, "#bba875", id, 28);
+  link.position.y = -0.54;
+  const second = link.clone();
+  second.position.y = -0.3;
+  sector.add(second);
   for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * TAU,
-      t = template.clone(true);
+    const a = i * angle,
+      t = template.clone();
     t.position.set(Math.cos(a) * radius, 0, -Math.sin(a) * radius);
     t.rotation.y = a + tilt;
     g.add(t);
-    if (mother) {
-      const x = Math.cos(a),
-        z = -Math.sin(a);
-      tube(
-        g,
-        [
-          // Root the appendage in the outer A wall, never across its lumen.
-          [x * 0.681, 0.58, z * 0.681],
-          [x * 0.74, 0.65, z * 0.74],
-          [x * 0.83, 0.53, z * 0.83],
-        ],
-        0.032,
-        "#cbb788",
-        id,
-        32,
-      );
+    for (const part of sector.children) {
+      const copy = part.clone();
+      copy.rotation.y = a;
+      g.add(copy);
     }
   }
-  // A-C links represent lateral reinforcement, without a permanent cartwheel claim.
-  for (const y of [-0.54, -0.3])
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * TAU,
-        b = ((i + 1) / 9) * TAU,
-        tubuleRadius = 0.115,
-        cOffset = 2 * tubuleRadius * 1.6,
-        cCenter = V(
-          Math.cos(a) * radius + Math.cos(a + tilt) * cOffset,
-          y,
-          -Math.sin(a) * radius - Math.sin(a + tilt) * cOffset,
-        ),
-        nextA = V(Math.cos(b) * radius, y, -Math.sin(b) * radius),
-        direction = nextA.clone().sub(cCenter).normalize(),
-        start = cCenter.clone().addScaledVector(direction, tubuleRadius),
-        end = nextA.clone().addScaledVector(direction, -tubuleRadius),
-        middle = start.clone().lerp(end, 0.5);
-      // Attach to the facing C/A walls, leaving both lumens open.
-      middle.y += 0.035;
-      tube(g, [start, middle, end], 0.019, "#bba875", id, 28);
-    }
   return g;
 }
 export function centriolePair(id = "centrioles") {
@@ -113,7 +111,8 @@ export function centriolePair(id = "centrioles") {
 }
 export function pcmAssembly() {
   const g = new THREE.Group(),
-    id = "pcm";
+    id = "pcm",
+    strands = [];
   for (let i = 0; i < 18; i++) {
     const phase = i * 2.399963,
       points = [];
@@ -126,23 +125,33 @@ export function pcmAssembly() {
         Math.sin(phase * 0.7) * 0.72 - 0.2 + 0.1 * Math.sin(t * 7 + i),
       ]);
     }
+    strands.push(points);
     tube(g, points, 0.013, i % 2 ? "#b2baa5" : "#c3c6b0", id, 64);
   }
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * TAU + 0.32,
-      origin = V(0.15 + Math.cos(a) * 1.13, Math.sin(a) * 1.1, -0.32),
-      axis = V(Math.cos(a), Math.sin(a), 0.1).normalize(),
-      unit = new THREE.Group();
-    unit.position.copy(origin);
-    unit.quaternion.setFromUnitVectors(V(0, 1, 0), axis);
+  const template = new THREE.Group(),
+    pts = [];
+  for (let k = 0; k <= 64; k++) {
+    const b = (k / 64) * TAU;
+    pts.push([Math.cos(b) * 0.105, 0, Math.sin(b) * 0.105]);
+  }
+  tube(template, pts, 0.023, "#9aab9d", id, 80);
+  wall(template, 0.088, 0.025, 0.55, 0, TAU, "#91aaa5", id).position.y = 0.28;
+  // Each ring touches a scaffold strand at its rim, leaving the lumen clear.
+  for (const [i, j, side] of [
+    [2, 25, -1],
+    [0, 25, -1],
+    [11, 26, 1],
+    [17, 15, -1],
+    [17, 32, 1],
+  ]) {
+    const [x, y, z] = strands[i][j],
+      unit = template.clone();
+    unit.position.set(x, y, z + side * 0.105);
+    unit.quaternion.setFromUnitVectors(
+      V(0, 1, 0),
+      V(x - 0.16, y - 0.15, 0).normalize(),
+    );
     g.add(unit);
-    const pts = [];
-    for (let k = 0; k <= 64; k++) {
-      const b = (k / 64) * TAU;
-      pts.push([Math.cos(b) * 0.105, 0, Math.sin(b) * 0.105]);
-    }
-    tube(unit, pts, 0.023, "#9aab9d", id, 80);
-    wall(unit, 0.088, 0.025, 0.55, 0, TAU, "#91aaa5", id).position.y = 0.29;
   }
   return g;
 }
@@ -151,7 +160,7 @@ export function centrosomeAssembly() {
   g.add(centriolePair(), pcmAssembly());
   g.userData.partAnchors = {
     centrioles: [-0.65, 0.82, 0.4],
-    pcm: [1.25, 0.6, -0.3],
+    pcm: [1.35, 0.32, -0.26],
   };
   return g;
 }
@@ -186,17 +195,17 @@ export function centrosomeDetail(id) {
       {
         zh: "A 管 · 完整管壁",
         en: "A tubule · Complete wall",
-        position: [0, 0.86, 0],
+        position: [0, 0.8, 0.25],
       },
       {
         zh: "B 管 · 共享 A 管壁",
         en: "B tubule · Shares A wall",
-        position: [0.4, 0.86, 0],
+        position: [0.2, 0.8, 0.15],
       },
       {
         zh: "C 管 · 共享 B 管壁",
         en: "C tubule · Shares B wall",
-        position: [0.8, 0.86, 0],
+        position: [0.6, 0.8, 0.15],
       },
     ];
     return g;
@@ -213,7 +222,7 @@ export function centrosomeDetail(id) {
       {
         zh: "成核模板与微管短段",
         en: "Nucleation template and microtubule",
-        position: [1.35, 0.4, -0.2],
+        position: [1.35, 0.32, -0.26],
       },
     ];
     return g;

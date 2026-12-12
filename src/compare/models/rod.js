@@ -95,14 +95,11 @@ function ball(p, radii, radial = 18) {
     .scale(...radii)
     .translate(...p);
 }
-function tube(points, radius, steps = 18, radial = 6) {
-  return new T.TubeGeometry(
-    new T.CatmullRomCurve3(points.map(vector)),
-    steps,
-    radius,
-    radial,
-    false,
-  );
+function tube(points, radius, steps, radial = 6) {
+  const path = new T.CatmullRomCurve3(points.map(vector));
+  // Section edges need a ring at every shell row, even around narrow rims.
+  if (!steps) path.getUtoTmapping = (t) => t;
+  return new T.TubeGeometry(path, steps ?? points.length - 1, radius, radial);
 }
 function rod(a, b, r, radial = 7) {
   const p = vector(a),
@@ -210,13 +207,7 @@ function seam(b, rows, color, id, radius, contour = () => 1) {
       y + ry * contour(a) * Math.cos(a),
       z,
     ]);
-    b.add(
-      tube(path, radius, rows.length - 1, 6),
-      color,
-      id,
-      "sectionEdge",
-      section,
-    );
+    b.add(tube(path, radius), color, id, "sectionEdge", section);
   }
 }
 
@@ -251,8 +242,9 @@ function outerRows() {
 }
 // A single deep incisure is continuous with the peripheral rim. It enters from
 // the side; the two faces and both sides of the notch enclose one intradiscal lumen.
+const notch = Math.PI / 8; // A shared angular sample of the 40- and 72-step arcs.
 function incisure(a) {
-  const d = Math.atan2(Math.sin(a + 0.27), Math.cos(a + 0.27));
+  const d = Math.min(a + notch, TAU - a - notch);
   return 1 - 0.58 * Math.exp(-(d * d) / (2 * 0.085 ** 2));
 }
 function disc(b, x, radius, h, id, detail = false) {
@@ -457,7 +449,7 @@ function cilium(b, leaf = false) {
       );
       for (const sign of [-1, 1])
         b.add(
-          rod(stem, at(0.99, sign * 0.082, sign * r * 0.018), 0.014 * r, 7),
+          rod(stem, at(0.992, sign * 0.082, sign * r * 0.018), 0.014 * r, 7),
           C.link,
           CIL,
           "transitionLinks",
@@ -538,14 +530,15 @@ function inner(b, leaf = false) {
   // The myoid between the soma and ellipsoid contains the Golgi complex.
   for (let i = 0; i < 5; i++) {
     const sheet = new T.SphereGeometry(1, 28, 14),
-      p = sheet.attributes.position;
+      width = 0.191 + 0.006 * Math.sin(i),
+      { position: p, normal } = sheet.attributes;
     for (let k = 0; k < p.count; k++) {
       const u = p.getX(k),
         v = p.getY(k),
         w = p.getZ(k);
       p.setXYZ(
         k,
-        -1.08 + (i - 2) * 0.01 + u * (0.191 + 0.006 * Math.sin(i)),
+        -1.08 + (i - 2) * 0.01 + u * width,
         -0.127 +
           i * 0.046 +
           0.012 * v +
@@ -554,8 +547,17 @@ function inner(b, leaf = false) {
           0.021 * u,
         -0.08 + 0.105 * w,
       );
+      // Transform the sphere normal through the bend. Duplicate vertices at
+      // the longitude seam must see the same slope on this very thin sheet.
+      const dy = v / 0.012;
+      normal.setXYZ(
+        k,
+        (u - dy * (0.1 * u + 0.021)) / width,
+        dy,
+        (w - dy * 0.04 * w) / 0.105,
+      );
     }
-    sheet.computeVertexNormals();
+    sheet.normalizeNormals();
     b.add(sheet, "#a38c99", id, "myoidGolgi", section);
   }
   // Keep the two sectioned organelles on the cut plane. The other five
@@ -663,12 +665,18 @@ function spherule(b, leaf = false) {
   const position = [],
     index = [],
     foot = [];
-  function ribbonPoint(t, height, across = 0) {
+  function ribbonPoint(t, height, across = 0, vesicle = false) {
     const a = Math.PI * (1.04 + 0.92 * t);
-    const y = 0.257 * Math.cos(a) + across * Math.cos(a),
-      z = -0.017 + 0.2 * Math.sin(a) + across * Math.sin(a);
-    const base = roofX(Math.hypot(y, z));
-    return [base + 0.037 + height, y, z];
+    const c = Math.cos(a),
+      s = Math.sin(a),
+      y = 0.257 * c,
+      z = -0.017 + 0.2 * s;
+    // Keep both ribbon edges at one height. The two vesicle rows follow
+    // the sloped membrane at their respective offsets.
+    const r = vesicle
+      ? Math.hypot(y + across * c, z + across * s)
+      : Math.hypot(y, z);
+    return [roofX(r) + 0.037 + height, y + across * c, z + across * s];
   }
   for (let i = 0; i <= 36; i++) {
     const t = i / 36,
@@ -680,15 +688,15 @@ function spherule(b, leaf = false) {
       [h, -0.014],
     ])
       position.push(...loc(ribbonPoint(t, height, side)));
-    foot.push(loc(ribbonPoint(t, -0.022)));
+    foot.push(loc(ribbonPoint(t, -0.019)));
     if (i === 36) continue;
     for (let k = 0; k < 4; k++) {
       const a = 4 * i + k,
         c = 4 * i + ((k + 1) % 4);
-      index.push(a, c, a + 4, c, c + 4, a + 4);
+      index.push(a, a + 4, c, c, a + 4, c + 4);
     }
   }
-  index.push(0, 2, 1, 0, 3, 2, 144, 145, 146, 144, 146, 147);
+  index.push(0, 1, 2, 0, 2, 3, 144, 146, 145, 144, 147, 146);
   b.add(
     indexed(position, null, index),
     C.ribbon,
@@ -714,6 +722,7 @@ function spherule(b, leaf = false) {
           t,
           level + 0.009,
           sign * (0.055 + 0.004 * Math.sin(j + 2 * row)),
+          true,
         );
         const r = 0.024 * scale;
         b.add(
@@ -790,8 +799,8 @@ export function buildRod(id = ROOT) {
       mark("rim", "向内折返的盘缘", "Curved disc rim", [0.82, -1.12, 0]),
       mark("incisure", "由盘缘伸入的切迹", "Incisure from the rim", [
         0.82,
-        1.12 * 0.42 * Math.cos(-0.27),
-        1.12 * 0.965 * 0.42 * Math.sin(-0.27),
+        1.12 * 0.42 * Math.cos(notch),
+        -1.12 * 0.965 * 0.42 * Math.sin(notch),
       ]),
       mark(
         "lumen",
@@ -885,8 +894,7 @@ export function buildRod(id = ROOT) {
       presynapticInvagination: true,
       sampledTetheredVesicles: 54,
     };
-    const a = Math.PI * 1.5,
-      base = roofX(Math.hypot(0.257 * Math.cos(a), -0.017 + 0.2 * Math.sin(a)));
+    const base = roofX(0.217);
     landmarks = [
       mark(
         "mouth",
@@ -912,7 +920,7 @@ export function buildRod(id = ROOT) {
         "active",
         "膜内侧的弓形致密区",
         "Arciform density at the active zone",
-        [(base + 0.015) * 2.05, 0, -0.217 * 2.05],
+        [(base + 0.018) * 2.05, 0, -0.217 * 2.05],
         cutModes,
       ),
     ];

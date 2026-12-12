@@ -34,10 +34,8 @@ function create({ rootId = "cell" } = {}) {
       chain.beads[i].scale.setScalar(0.093);
       if (i < 80) chain.links[i].material = exonMats[e];
     }
-  const splicers = Array.from({ length: 2 }, (_, i) => {
+  function createSpliceosome() {
     const g = new THREE.Group();
-    g.name = `spliceosome-${i}`;
-    group.add(g);
     const body = k.material("#93a8b9", { side: THREE.DoubleSide });
     // Open Prp8/U5 scaffold exposes the RNA-binding catalytic cleft.
     const scaffold = cutawayLobe(
@@ -48,7 +46,7 @@ function create({ rootId = "cell" } = {}) {
       body,
       1,
     );
-    scaffold.name = `spliceosome-scaffold-${i}`;
+    scaffold.name = "scaffold";
     cutawayLobe(k, g, [0.44, 0.19, -0.3], [0.51, 0.63, 0.53], body, 2);
     cutawayLobe(
       k,
@@ -124,6 +122,14 @@ function create({ rootId = "cell" } = {}) {
     }
     rnaStem(k, g, [0.15, 0.95, -0.09], [0.39, 1.31, -0.12], 0.046, 1.3, snrna);
     return g;
+  }
+  // Separate targets and poses, shared immutable surfaces and RNA geometry.
+  const first = createSpliceosome();
+  const splicers = [first, first.clone()];
+  splicers.forEach((g, i) => {
+    g.name = `spliceosome-${i}`;
+    g.getObjectByName("scaffold").name = `spliceosome-scaffold-${i}`;
+    group.add(g);
   });
   const branchNodes = [
     k.ball([0, 0, 0], 0.14, k.material("#cc9476")),

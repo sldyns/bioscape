@@ -74,6 +74,7 @@ function create() {
     k.label([-1.4, 1.9, 0.3], "Dynamin 颈环", "Dynamin neck collar", 1),
   ];
   const labelPoint = new THREE.Vector3(),
+    up = new THREE.Vector3(0, 1, 0),
     coatAnchorMatrix = new THREE.Matrix4(),
     coatHubs = group.getObjectByName("three-legged clathrin hubs");
   let coatAnchorIndex = -1;
@@ -141,13 +142,11 @@ function create() {
       ];
     });
     carrier.mesh.visible = detached && !fused;
-    for (const [surface, r] of [[carrier, 0.96]]) {
-      surface.mesh.position.set(cx, cy, 0);
-      surface.set((t) => [
-        -r * Math.cos(Math.PI * t),
-        r * Math.sin(Math.PI * t),
-      ]);
-    }
+    carrier.mesh.position.set(cx, cy, 0);
+    carrier.set((t) => [
+      -0.96 * Math.cos(Math.PI * t),
+      0.96 * Math.sin(Math.PI * t),
+    ]);
     const recruitment = ease(p, 0.27, 0.31) * (1 - ease(p, 0.415, 0.43));
     neck.visible = recruitment > 0 && !detached;
     neck.material.opacity = recruitment;
@@ -224,27 +223,23 @@ function create() {
         ? cy - r * Math.cos(theta)
         : 1.4 - bend * (1.7 + r * Math.cos(theta));
       const z = -(detached ? r * Math.sin(theta) : rho) * Math.cos(az);
-      const normal = new THREE.Vector3(
-        -bend * Math.sin(theta) * Math.sin(az),
-        1 - bend + bend * Math.cos(theta),
-        bend * Math.sin(theta) * Math.cos(az),
-      ).normalize();
-      receptors[i].position.set(x, y, z);
-      receptors[i].quaternion.setFromUnitVectors(
-        new THREE.Vector3(0, 1, 0),
-        normal,
-      );
+      const normal = labelPoint
+        .set(
+          -bend * Math.sin(theta) * Math.sin(az),
+          1 - bend + bend * Math.cos(theta),
+          bend * Math.sin(theta) * Math.cos(az),
+        )
+        .normalize();
       cargo[i].position.set(
         x + 0.44 * normal.x,
         y + 0.44 * normal.y + 0.8 * (1 - ease(p, 0, 0.12)),
         z + 0.44 * normal.z,
       );
       if (fused) {
-        const q = ease(p, 0.67, 0.76);
+        const q = opening;
         // Preserve three independent membrane anchors across fusion. Each starts
         // on its own side of the carrier and sorts along a distinct path.
-        const initialX = 0.35 + r * Math.sin(theta) * Math.sin(az);
-        const xx = initialX * (1 - q) + (2.05 + i * 0.18) * q + sort * 1.24;
+        const xx = x * (1 - q) + (2.05 + i * 0.18) * q + sort * 1.24;
         const [rr, slope] = profileAtX(activeProfile, xx, 129);
         const initialAngle = Math.atan2(
           -r * Math.cos(theta),
@@ -256,14 +251,7 @@ function create() {
           -1.25 + rr * Math.sin(angle),
           -rr * Math.cos(angle),
         );
-        receptors[i].quaternion.setFromUnitVectors(
-          new THREE.Vector3(0, 1, 0),
-          new THREE.Vector3(
-            slope,
-            -Math.sin(angle),
-            Math.cos(angle),
-          ).normalize(),
-        );
+        normal.set(slope, -Math.sin(angle), Math.cos(angle)).normalize();
         // Retain the three particles' order and spacing as the common lumen
         // opens; their complete envelopes must pass through the fusion neck.
         const targetX = 1.1 + q * 0.4 + (i - 1) * 0.4 + sort * 0.45,
@@ -289,14 +277,15 @@ function create() {
           cargo[i].position.y = -1.25 + (cargo[i].position.y + 1.25) * inward;
           cargo[i].position.z *= inward;
         }
+      } else {
+        receptors[i].position.set(x, y, z);
       }
+      receptors[i].quaternion.setFromUnitVectors(up, normal);
     }
-    const pumpRadius = fused ? profileAtX(activeProfile, 2.5, 129)[0] : 1.05;
-    pump.position.set(
-      fused ? 2.5 : 2.35,
-      -1.25 + pumpRadius * 0.96,
-      -pumpRadius * 0.28,
-    );
+    // Follow the same membrane as its sorting domain extends during fusion.
+    const pumpX = 2.35 + 0.15 * opening;
+    const pumpRadius = fused ? profileAtX(activeProfile, pumpX, 129)[0] : 1.05;
+    pump.position.set(pumpX, -1.25 + pumpRadius * 0.96, -pumpRadius * 0.28);
     pump.rotation.set(-0.284, 0, 0);
     for (const receptor of receptorParts) {
       receptor.adaptor.visible = p > 0.12 && p < 0.54;

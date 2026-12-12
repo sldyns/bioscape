@@ -448,7 +448,7 @@ export default {
       k.label([-2.6, 1.08, 0.8], "两份脂质 II", "Two lipid II substrates", 2),
       k.label([2.72, 2.02, 0.8], "新肽交联", "New peptide crosslinks", 2),
       k.label(
-        [2.7, -1.6, 0],
+        [2.7, -0.65, 0.7],
         "内膜 · 外膜省略",
         "Inner membrane · outer membrane omitted",
       ),
@@ -464,29 +464,15 @@ export default {
       units[1].sugar.children[1],
       k.group,
     );
-    // Select a real head on the exposed cytoplasmic leaflet, rather than
-    // leaving the membrane callout in the empty region below the bilayer.
-    const membraneHeads = k.group.getObjectByName("phospholipid-heads--1"),
-      membraneMatrix = new THREE.Matrix4(),
-      membranePoint = new THREE.Vector3(),
-      membraneHint = new THREE.Vector3(2.7, -0.65, 0.7);
-    let membraneInstance = 0,
-      membraneDistance = Infinity;
-    for (let i = 0; i < membraneHeads.count; i++) {
-      membraneHeads.getMatrixAt(i, membraneMatrix);
-      membranePoint.setFromMatrixPosition(membraneMatrix);
-      const distance = membranePoint.distanceToSquared(membraneHint);
-      if (distance < membraneDistance) {
-        membraneDistance = distance;
-        membraneInstance = i;
-      }
-    }
+    bindSurfaceLabel(
+      labels[1],
+      k.group.getObjectByName("wall-1-0-NAG").children[3],
+      k.group,
+    )();
     const anchorMembrane = bindSurfaceLabel(
       labels[6],
-      membraneHeads,
+      k.group.getObjectByName("phospholipid-heads--1"),
       k.group,
-      [0, 0, 1],
-      membraneInstance,
     );
     function update(progress, parameters = {}) {
       const p = clamp(progress),

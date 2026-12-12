@@ -390,19 +390,14 @@ function membranePatch(pumpOnly = false) {
       }
     }
   if (!pumpOnly)
+    // Each stem starts directly on a lumen-facing head of the lipid grid.
     for (const [x, z] of [
-      [-0.7, 0.3],
-      [0.68, 0.35],
-      [-0.58, -0.4],
-      [0.58, -0.42],
+      [-0.72, 0.36],
+      [0.72, 0.36],
+      [-0.6, -0.36],
+      [0.6, -0.36],
     ])
-      glycan(
-        g,
-        V(x, 0.06 * (x * x + z * z) - 0.065, z),
-        V(0, -1, 0),
-        "lysosomalMembrane",
-        1.8,
-      );
+      glycan(g, V(x, 0.06 * (x * x + z * z) - 0.065, z), V(0, -1, 0), id, 1.8);
   if (pumpOnly)
     g.traverse((o) => {
       if (o.isMesh) {
@@ -441,7 +436,7 @@ function membranePatch(pumpOnly = false) {
         {
           zh: "V₀ · 膜内部分",
           en: "V₀ · In the membrane",
-          position: [0.18, 0, 0],
+          position: [0, 0, 0.18],
         },
         {
           zh: "H⁺ 泵入内腔",
@@ -454,7 +449,7 @@ function membranePatch(pumpOnly = false) {
         {
           zh: "朝向内腔的糖链",
           en: "Lumen-facing glycans",
-          position: [-0.547, -0.39, 0.3],
+          position: [-0.567, -0.386, 0.36],
         },
       ];
   g.rotation.set(0.3, -0.22, -0.04);

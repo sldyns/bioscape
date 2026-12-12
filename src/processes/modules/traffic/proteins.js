@@ -101,10 +101,11 @@ export function peptideFragment(k, index) {
   k.group.add(group);
   group.name = "short hydrolysis product peptide";
   const mat = k.material(index % 2 ? "#c29b7b" : "#d3b08c");
-  for (let j = 0; j < 4; j++) {
-    const a = [(j - 1.5) * 0.035, 0.025 * (j % 2), 0],
-      b = [(j - 0.5) * 0.035, 0.025 * ((j + 1) % 2), 0.008];
+  let a = [-0.07, 0, 0];
+  for (let j = 1; j <= 4; j++) {
+    const b = [(j - 2) * 0.035, 0.025 * (j % 2), 0.008 * (j % 2)];
     k.segment(a, b, 0.014, mat, group);
+    a = b;
   }
   return group;
 }

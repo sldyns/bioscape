@@ -153,17 +153,18 @@ function create() {
   );
   rna.geometry.translate(-0.4, -0.5, -0.3);
   rna.position.set(0.4, 0.5, 0.3);
-  const ribosomes = [],
-    hemoglobin = [];
+  const hemoglobin = [];
   const hemeMat = k.material("#b47c7c");
   for (let i = 0; i < 20; i++) {
-    const a = i * 2.39996,
-      rad = 1.35 + (i % 3) * 0.13;
-    const x = -0.75 + Math.cos(a) * rad,
-      y = Math.sin(a) * rad * 0.88;
+    // Leave the positive x sector clear as the nucleus moves to the pole.
+    // Alternate inner and outer positions to keep adjacent tetramers apart.
+    const a = 0.86 + ((7 * i) % 20) * 0.24,
+      rad = i % 2 ? 1.68 : 1.52,
+      x = Math.cos(a) * rad,
+      y = Math.sin(a) * rad * 0.9;
     const rib = new THREE.Group();
     group.add(rib);
-    rib.position.set(x, y, 0.17);
+    rib.position.z = 0.1;
     k.ball([0, 0.025, 0], [0.105, 0.072, 0.085], k.material("#a69ba7"), rib);
     k.ball([0, -0.06, 0.005], [0.087, 0.035, 0.07], k.material("#c5b8ba"), rib);
     k.tube(
@@ -178,8 +179,9 @@ function create() {
       rib,
       20,
     );
-    ribosomes.push(rib);
+
     const h = new THREE.Group();
+    h.position.z = i % 2 ? 0.29 : 0.43;
     group.add(h);
     for (const [dx, dy] of [
       [-0.065, -0.055],
@@ -208,9 +210,9 @@ function create() {
       );
     }
     h.name = "hemoglobin-tetramer";
-    hemoglobin.push({ h, x, y });
+    hemoglobin.push({ rib, h, x, y });
   }
-  const mito = k.ring([-1.82, -0.71, 0.12], 0.26, 0.06, k.material("#b2a18c"));
+  const mito = k.ring([-1.82, -0.71, -0.12], 0.26, 0.06, k.material("#b2a18c"));
   mito.scale.set(1, 0.6, 1);
   for (let i = 0; i < 3; i++)
     k.tube(
@@ -285,7 +287,8 @@ function create() {
       0.2 * (1 - polarize),
       0.07,
     );
-    nuclear.scale.setScalar(1 - 0.46 * condense);
+    const nr = 1 - 0.46 * condense;
+    nuclear.scale.setScalar(nr);
     const deform = 0.22 * Math.sin(Math.PI * extrude);
     if (deform !== lastDeform) {
       for (const {
@@ -344,26 +347,22 @@ function create() {
     );
     rna.visible = competent && t > 0.17 && t < 0.55;
     rna.scale.setScalar(Math.max(0.001, ease(t, 0.17, 0.3)));
-    ribosomes.forEach((r, i) => {
-      r.visible = i < 6 || t < 0.86;
-      r.position.x = -0.75 + (hemoglobin[i].x + 0.75) * (1 - 0.3 * condense);
-      r.position.y = hemoglobin[i].y * (1 - 0.3 * condense);
-    });
-    hemoglobin.forEach(({ h, x, y }, i) => {
+    const ring = 1 - 0.3 * condense;
+    hemoglobin.forEach(({ rib, h, x, y }, i) => {
+      rib.visible = i < 6 || t < 0.86;
+      rib.position.x = -0.75 + (x - y * 0.12) * ring;
+      rib.position.y = (y + x * 0.12) * ring;
       const growth = ease(synthesis, (i + 1) / 22, (i + 1) / 22 + 0.08);
       h.visible = growth > 0;
       h.scale.setScalar(Math.max(0.001, growth));
-      h.position.set(
-        -0.75 + (x + 0.75) * (1 - 0.32 * condense) - y * 0.16,
-        y * (1 - 0.32 * condense) + (x + 0.75) * 0.16,
-        0.38,
-      );
+      const radius = 1 - (i % 2 ? 0.39 : 0.51) * condense;
+      h.position.x = -0.75 + x * radius;
+      h.position.y = y * radius;
     });
-    mito.position.set(-1.82 + 0.35 * condense, -0.71, 0.12);
+    mito.position.x = -1.82 + 0.35 * condense;
     mito.scale.set(1 - 0.4 * condense, 0.6 - 0.22 * condense, 1);
     // A nucleus-containing lobe moves out of the same membrane. Smooth union
     // removes the old internal boundary and makes a genuine narrowing neck.
-    const nr = 1 - 0.46 * condense;
     plasma.update(
       [
         { center: [-0.75, 0, 0], radii: [sx, sy, 0.87 - 0.16 * condense] },

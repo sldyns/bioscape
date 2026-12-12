@@ -615,7 +615,7 @@ function create() {
   const labels = [
     k.label([-0.96, -2.12, 0.2], "连接纤毛", "Connecting cilium", 2),
     k.label(
-      [0.15, -1.46, 0.3],
+      [0, 0, 0],
       "相邻膜褶间的细胞外间隙",
       "Extracellular cleft between lamellae",
       3,
@@ -628,20 +628,15 @@ function create() {
       3,
     ),
     k.label([-1.43, 2.17, 0.36], "色素上皮顶端突起", "RPE apical processes", 2),
-    k.label([0.78, 2.72, 0.37], "色素上皮吞噬体", "RPE phagosome", 3),
-  ];
-  labels.push(
+    k.label([1.23, 0, 0], "色素上皮吞噬体", "RPE phagosome", 3),
     k.label(
       [2.52, -2.05, 0.3],
       "基部膜褶 · 放大剖面",
       "Basal folds · enlarged section",
       2,
     ),
-  );
-  const foldOpen = b(
-    "相邻膜褶间的细胞外间隙",
-    "Extracellular cleft between lamellae",
-  );
+  ];
+  const foldOpen = labels[1].text;
   const foldClosed = b("新形成的封闭膜盘", "Newly enclosed disc");
   let lastProgress = -1;
   function update(value) {
@@ -720,7 +715,7 @@ function create() {
     labels[3].position[1] = packet.position.y + pitch;
     labels[3].active = p < 0.94;
     labels[5].active = close === 1;
-    labels[5].position[1] = innerY + 0.16;
+    labels[5].position[1] = innerY + 0.035;
     group.userData = {
       process: "rodDiscRenewal",
       specimen: "mammalian rod and adjacent retinal pigment epithelium",

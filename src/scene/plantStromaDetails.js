@@ -72,7 +72,7 @@ export function plastidNucleoid() {
     {
       zh: "压缩的双链DNA片段",
       en: "Compacted double-stranded DNA segments",
-      position: [0.48, 0.17, 0.2],
+      position: [0.37, 0.22, 0.13],
     },
     {
       zh: "DNA结合蛋白（示意）",
@@ -133,12 +133,12 @@ export function rubiscoAssembly() {
     {
       zh: "8个大亚基 · 催化核心",
       en: "8 large subunits · Catalytic core",
-      position: [0.46, 0.18, 0.3],
+      position: [0.51, 0.18, 0.29],
     },
     {
       zh: "8个小亚基 · 两端分布",
       en: "8 small subunits · Two end caps",
-      position: [0.32, 0.54, 0.1],
+      position: [0.28, 0.54, 0.17],
     },
   ];
   g.rotation.set(0.35, -0.3, 0.08);

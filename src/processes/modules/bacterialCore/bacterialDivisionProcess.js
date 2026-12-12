@@ -1,7 +1,7 @@
 import { computeIndexedFloat32VertexNormals } from "../division/indexedFloat32Normals.js";
 import { THREE, sceneKit, clamp, ease, bilingual as b } from "../../kit.js";
 
-import { instances } from "./bacterialGeometry.js";
+import { instances, segmentWriter } from "./bacterialGeometry.js";
 import { anchorObject, anchorSegment, anchorVertex } from "./labelAnchors.js";
 
 const process = {
@@ -192,18 +192,7 @@ const process = {
             mesh: k.segment([0, 0, 0], [1, 0, 0], 0.032, innerMat, cells[side]),
           });
         }
-    const up = new THREE.Vector3(0, 1, 0),
-      a = new THREE.Vector3(),
-      z = new THREE.Vector3(),
-      d = new THREE.Vector3();
-    function segment(mesh, p0, p1, r) {
-      a.set(...p0);
-      z.set(...p1);
-      d.subVectors(z, a);
-      mesh.position.copy(a).add(z).multiplyScalar(0.5);
-      mesh.scale.set(r, Math.max(d.length(), 0.00001), r);
-      mesh.quaternion.setFromUnitVectors(up, d.normalize());
-    }
+    const segment = segmentWriter();
     function contour(u, side, radius, constriction, elongation) {
       const sign = side ? 1 : -1,
         length = 2.65 + 0.52 * elongation;
@@ -548,27 +537,27 @@ const process = {
               separation * 0.4);
           return q;
         };
-        for (let side = 0; side < 2; side++)
+        for (let side = 0; side < 2; side++) {
+          let previous = branchPoint(-forkAngle, side);
           for (let i = 0; i < pieces; i++) {
-            const a = -forkAngle + (2 * forkAngle * i) / pieces,
-              z = -forkAngle + (2 * forkAngle * (i + 1)) / pieces;
-            dnaPieces[side][i].visible = replication > 0;
-            segment(
-              dnaPieces[side][i],
-              branchPoint(a, side),
-              branchPoint(z, side),
-              0.034,
+            const end = branchPoint(
+              -forkAngle + (2 * forkAngle * (i + 1)) / pieces,
+              side,
             );
+            dnaPieces[side][i].visible = replication > 0;
+            segment(dnaPieces[side][i], previous, end, 0.034);
+            previous = end;
           }
+        }
+        let previous = dnaPoint(forkAngle);
         for (let i = 0; i < unreplicated.length; i++) {
-          const a =
-              forkAngle +
-              ((Math.PI * 2 - 2 * forkAngle) * i) / unreplicated.length,
-            z =
-              forkAngle +
-              ((Math.PI * 2 - 2 * forkAngle) * (i + 1)) / unreplicated.length;
+          const end = dnaPoint(
+            forkAngle +
+              ((Math.PI * 2 - 2 * forkAngle) * (i + 1)) / unreplicated.length,
+          );
           unreplicated[i].visible = replication < 1;
-          segment(unreplicated[i], dnaPoint(a), dnaPoint(z), 0.034);
+          segment(unreplicated[i], previous, end, 0.034);
+          previous = end;
         }
         for (let i = 0; i < 2; i++) {
           const point = dnaPoint((i ? 1 : -1) * forkAngle);
@@ -579,14 +568,15 @@ const process = {
         dnaPostReplication = postReplication;
         dnaSeparation = separation;
       }
-      const assembled = ease(p, 0.48, 0.59),
-        departure = blocked ? 0 : ease(p, 0.76, 0.83),
+      const departure = blocked ? 0 : ease(p, 0.76, 0.83),
+        assembled = Math.ceil(
+          ease(p, 0.48, 0.59) * fts.length * (1 - departure),
+        ),
         ringRadius = 0.78 * (1 - constriction);
       scaffold.visible = p >= 0.48 && departure < 1;
       scaffold.scale.setScalar(1);
       for (let j = 0; j < fts.length; j++) {
-        fts[j].mesh.visible =
-          j < Math.ceil(assembled * 40 * (1 - departure)) && j % 5 !== 4;
+        fts[j].mesh.visible = j < assembled && j % 5 !== 4;
         const theta = fts[j].theta + p * 1.4;
         segment(
           fts[j].mesh,
@@ -599,28 +589,24 @@ const process = {
           0.043,
         );
       }
+      // Keep the last visible complexes distinct at the cut edge. Their
+      // tangential radii must fit inside half the chord between neighbours.
+      const radius = Math.max(0.055, 0.98 * (1 - constriction)),
+        anchorRadius = ringRadius + 0.055,
+        size = Math.min(1 - 0.7 * constriction, 1.4 * radius),
+        anchorSize = Math.min(1, 4 * anchorRadius),
+        recruited = Math.ceil(ease(p, 0.57, 0.65) * synthases.length),
+        retained = blocked || p < 0.91;
       for (let j = 0; j < synthases.length; j++) {
         const angle = (j / synthases.length) * Math.PI * 2 + p * 0.9,
-          r = 0.98 * (1 - constriction);
-        synthases[j].visible =
-          p >= 0.57 &&
-          (blocked || p < 0.91) &&
-          j < Math.ceil(ease(p, 0.57, 0.65) * 14);
-        synthases[j].position.set(
-          0.04,
-          r * Math.cos(angle),
-          r * Math.sin(angle),
-        );
-        synthases[j].scale.set(0.14, 0.095, 0.095);
-        synthases[j].scale.multiplyScalar(
-          Math.max(0.15, 1 - 0.7 * constriction),
-        );
-        anchors[j].visible = p >= 0.51 && (blocked || p < 0.91);
-        anchors[j].position.set(
-          -0.03,
-          (ringRadius + 0.055) * Math.cos(angle),
-          (ringRadius + 0.055) * Math.sin(angle),
-        );
+          c = Math.cos(angle),
+          s = Math.sin(angle);
+        synthases[j].visible = retained && j < recruited;
+        synthases[j].position.set(0.04, radius * c, radius * s);
+        synthases[j].scale.set(0.14, 0.095, 0.095).multiplyScalar(size);
+        anchors[j].visible = p >= 0.51 && retained;
+        anchors[j].position.set(-0.03, anchorRadius * c, anchorRadius * s);
+        anchors[j].scale.set(0.12, 0.055, 0.055).multiplyScalar(anchorSize);
       }
       for (let j = 0; j < septa.length; j++) {
         const mesh = septa[j];

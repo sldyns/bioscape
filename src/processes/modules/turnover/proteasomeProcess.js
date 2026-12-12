@@ -305,10 +305,11 @@ export default {
       loop.name = `ATPase pore loop ${i}`;
       poreLoops.push(loop);
     }
-    const gate = [];
+    const gate = [],
+      gateShape = new THREE.BoxGeometry(0.41, 0.075, 0.1);
     for (let i = 0; i < 7; i++) {
       const a = (i * Math.PI * 2) / 7;
-      const m = k.mesh(new THREE.BoxGeometry(0.41, 0.075, 0.1), alpha, [
+      const m = k.mesh(gateShape, alpha, [
         Math.cos(a) * 0.37,
         0.21,
         Math.sin(a) * 0.37,
@@ -408,20 +409,23 @@ export default {
     );
     attachment.name = "substrate ubiquitin linkage";
     const peptides = [];
+    let peptideShape;
     for (let j = 0; j < 7; j++) {
       const g = new THREE.Group();
       group.add(g);
-      k.tube(
-        [
-          [-0.12, 0, 0],
-          [0, 0.05, 0.03],
-          [0.13, -0.03, 0],
-          [0.21, 0.02, -0.03],
-        ],
-        0.047,
-        peptide,
-        g,
-      );
+      if (peptideShape) k.mesh(peptideShape, peptide, [0, 0, 0], g);
+      else
+        peptideShape = k.tube(
+          [
+            [-0.12, 0, 0],
+            [0, 0.05, 0.03],
+            [0.13, -0.03, 0],
+            [0.21, 0.02, -0.03],
+          ],
+          0.047,
+          peptide,
+          g,
+        ).geometry;
       g.name = `product peptide ${j}`;
       peptides.push(g);
     }
@@ -456,15 +460,34 @@ export default {
       atCut = new THREE.Vector3(),
       attached = new THREE.Vector3(),
       free = new THREE.Vector3();
-    const va = new THREE.Vector3(),
-      vb = new THREE.Vector3(),
-      up = new THREE.Vector3(0, 1, 0);
-    const connect = (m, a, z) => {
-      va.copy(z).sub(a);
-      m.position.copy(a).add(z).multiplyScalar(0.5);
-      m.scale.set(0.039, Math.max(va.length(), 1e-6), 0.039);
-      m.quaternion.setFromUnitVectors(up, va.normalize());
-    };
+    const taggedLabel = labels[0].text,
+      untaggedLabel = b(
+        "无标记底物 · 本例不招募",
+        "Untagged substrate · not recruited here",
+      );
+    let lastDock, lastTravel, lastTagged;
+    function poseSubstrate(dock, travel, tagged) {
+      if (dock === lastDock && travel === lastTravel && tagged === lastTagged)
+        return;
+      residues.forEach((m, i) => {
+        const u = i * 0.1 - travel,
+          folded = Math.max(0, u - 0.8);
+        engaged.set(
+          0.3 * Math.sin(folded * 8),
+          0.68 + Math.min(u, 0.8) + folded * 0.45,
+          0.22 * Math.sin(folded * 6),
+        );
+        m.position.fromArray(original[i]).lerp(engaged, dock);
+        m.visible = !tagged || m.position.y > -0.85;
+      });
+      links.forEach((m, i) => {
+        detail.join(m, residues[i].position, residues[i + 1].position, 0.039);
+        m.visible = residues[i].visible && residues[i + 1].visible;
+      });
+      lastDock = dock;
+      lastTravel = travel;
+      lastTagged = tagged;
+    }
     const update = (value, parameters = {}) => {
       const p = clamp(value),
         tagged = parameters.tag !== "untagged",
@@ -482,21 +505,7 @@ export default {
       cutawayParts.forEach((m) => {
         m.visible = parameters.shell === "whole";
       });
-      residues.forEach((m, i) => {
-        const u = i * 0.1 - travel,
-          folded = Math.max(0, u - 0.8);
-        engaged.set(
-          0.3 * Math.sin(folded * 8),
-          0.68 + Math.min(u, 0.8) + folded * 0.45,
-          0.22 * Math.sin(folded * 6),
-        );
-        m.position.fromArray(original[i]).lerp(engaged, dock);
-        m.visible = !tagged || m.position.y > -0.85;
-      });
-      links.forEach((m, i) => {
-        connect(m, residues[i].position, residues[i + 1].position);
-        m.visible = residues[i].visible && residues[i + 1].visible;
-      });
+      poseSubstrate(dock, travel, tagged);
       ubiquitin.forEach((m, i) => {
         m.visible = tagged;
         const anchor = residues[12].position;
@@ -514,11 +523,15 @@ export default {
         m.position.copy(p <= 0.48 ? attached : atCut.lerp(free, release));
       });
       ubLinks.forEach((m, i) => {
-        connect(m, ubiquitin[i].position, ubiquitin[i + 1].position);
+        detail.join(m, ubiquitin[i].position, ubiquitin[i + 1].position, 0.039);
         revealUbLinks[i](tagged ? 1 - ease(recycle, 0, 0.15) : 0);
       });
-      vb.copy(residues[12].position);
-      connect(attachment, vb, ubiquitin[0].position);
+      detail.join(
+        attachment,
+        residues[12].position,
+        ubiquitin[0].position,
+        0.039,
+      );
       revealAttachment(tagged ? 1 - ease(p, 0.46, 0.48) : 0);
       // Preserve the exact chemical cut boundary for labels and science probes.
       attachment.visible = tagged && p <= 0.48;
@@ -529,10 +542,9 @@ export default {
         m.rotation.y = -a + dock * 0.7;
       });
       motor.forEach((m, i) => {
-        m.position.y = 0.75 + motorActivity * Math.sin(p * 45 + i) * 0.04;
-      });
-      poreLoops.forEach((m, i) => {
-        m.position.y = motorActivity * Math.sin(p * 45 + i) * 0.075;
+        const stroke = motorActivity * Math.sin(p * 45 + i);
+        m.position.y = 0.75 + stroke * 0.04;
+        poreLoops[i].position.y = stroke * 0.075;
       });
       peptides.forEach((m, j) => {
         // Six-residue teaching fragments emerge in the same order as
@@ -541,8 +553,9 @@ export default {
         revealPeptides[j](tagged ? ease(q, 0, 0.14) : 0);
         const axial = Math.min(q / 0.65, 1),
           outside = Math.max(0, (q - 0.65) / 0.35);
+        // Earlier products travel farther, so later fragments never overtake them.
         m.position.set(
-          (j % 2 ? 1 : -1) * outside * (0.6 + j * 0.1),
+          (j % 2 ? 1 : -1) * outside * (2.1 - j * 0.25),
           -1.05 - axial * 1.35 - outside * 0.35,
           outside * (j % 3) * 0.1,
         );
@@ -552,15 +565,7 @@ export default {
         const activation = 1 + (tagged ? feed * 0.14 : 0);
         m.scale.set(0.11 * activation, 0.1 * activation, 0.1 * activation);
       });
-      labels[0].text = tagged
-        ? b(
-            "已标记底物 · 可接近起始区",
-            "Tagged substrate · accessible initiation region",
-          )
-        : b(
-            "无标记底物 · 本例不招募",
-            "Untagged substrate · not recruited here",
-          );
+      labels[0].text = tagged ? taggedLabel : untaggedLabel;
       labels[0].active = residues[41].visible && residues[41].position.y > 1.45;
       anchor[0](residues[41]);
       anchor[1](ubiquitin[2].children[0]);

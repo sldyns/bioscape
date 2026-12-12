@@ -81,24 +81,28 @@ export function roughAssembly({ layers = 3, ribosomes = true } = {}) {
       add(g, piece, i ? "#c6b8d3" : "#a294ba", "erCisternae", !!cap),
     ),
   );
-  const ribosomeTemplate = ribosomes ? ribosomeBody({ detail: false }) : null;
-  if (ribosomes)
+  if (ribosomes) {
+    const ribosomeTemplate = ribosomeBody({ detail: false });
+    ribosomeTemplate.traverse((o) => {
+      if (o.isMesh) o.userData.hitId = "boundRibosomes";
+    });
+    // Follow the sheet centerline height. Stay clear of inter-sheet openings
+    // and keep the peptide exits seated between the two membrane faces.
     for (let k = 0; k < layers; k++)
       for (let j = 0; j < 42; j++) {
         const a = 0.49 + (j / 41) * 4.95 + 0.018 * Math.sin(j * 2.4),
-          r = layerRadius(a, k) - 0.095 + 0.065 * Math.sin(j * 2.399),
-          x = Math.cos(a) * r,
-          y = Math.sin(a) * r * 0.87,
-          z = (k - (layers - 1) / 2) * 0.27 + wave(x, y) + 0.105;
+          mid = layerRadius(a, k),
+          r = mid - 0.102 + 0.016 * Math.sin(j * 2.399),
+          x = Math.cos(a),
+          y = Math.sin(a) * 0.87,
+          z = (k - (layers - 1) / 2) * 0.27 + wave(x * mid, y * mid) + 0.101;
         const unit = ribosomeTemplate.clone(true);
         unit.scale.setScalar(0.043);
         unit.rotation.x = Math.PI / 2;
-        unit.position.set(x, y, z);
-        unit.traverse((o) => {
-          if (o.isMesh) o.userData.hitId = "boundRibosomes";
-        });
+        unit.position.set(x * r, y * r, z);
         g.add(unit);
       }
+  }
   return g;
 }
 function smoothSamples() {
@@ -114,7 +118,8 @@ function smoothSamples() {
         const a = Math.PI / 6 + (k * Math.PI) / 3,
           x = center.x + 0.4 * Math.cos(a),
           y = center.y + 0.4 * Math.sin(a),
-          key = x.toFixed(3) + "," + y.toFixed(3);
+          // Decimal strings would split a junction at 0.000 and -0.000.
+          key = Math.round(x * 1000) + "," + Math.round(y * 1000);
         if (!vertices.has(key))
           vertices.set(key, {
             p: V(
@@ -242,7 +247,7 @@ export function erDetail(id) {
     // center would put both labels in the empty middle of the curved cisternae.
     g.userData.partAnchors = {
       erCisternae: [0.722905, 0.946028, 0.328878],
-      boundRibosomes: [-1.021751, 0.623785, 0.371523],
+      boundRibosomes: [-1.022956, 0.619476, 0.364852],
     };
   if (id === "erCisternae")
     g.userData.landmarks = [

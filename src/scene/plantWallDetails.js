@@ -42,17 +42,7 @@ export function perforatedWall({
   geo.translate(0, 0, -depth / 2);
   return geo;
 }
-function fibrils(
-  g,
-  {
-    z = 0,
-    angle = 0,
-    id = "cellulose",
-    width = 3.25,
-    height = 1.92,
-    holes = wallHoles,
-  } = {},
-) {
+function fibrils(g, z, angle) {
   const cos = Math.cos(angle),
     sin = Math.sin(angle);
   for (let row = -7; row <= 7; row++)
@@ -60,7 +50,13 @@ function fibrils(
       let run = [];
       const flush = () => {
         if (run.length > 1)
-          tube(g, run, 0.0095, strand === 1 ? "#8b9d68" : "#afba83", id);
+          tube(
+            g,
+            run,
+            0.0095,
+            strand === 1 ? "#8b9d68" : "#afba83",
+            "cellulose",
+          );
         run = [];
       };
       for (let i = 0; i <= 120; i++) {
@@ -69,9 +65,9 @@ function fibrils(
         const x = a * cos - b * sin,
           y = a * sin + b * cos + 0.025 * Math.sin(a * 4 + row);
         if (
-          Math.abs(x) > width / 2 ||
-          Math.abs(y) > height / 2 ||
-          holes.some(([hx, hy]) => Math.hypot(x - hx, y - hy) < 0.245)
+          Math.abs(x) > 1.625 ||
+          Math.abs(y) > 0.96 ||
+          wallHoles.some(([hx, hy]) => Math.hypot(x - hx, y - hy) < 0.245)
         ) {
           flush();
           continue;
@@ -85,29 +81,21 @@ function wallPatch() {
   const g = new T.Group();
   // These are adjoining regions of one wall, not separated laminate sheets.
   const layerDepth = 0.2;
-  for (const [z, c] of [
-    [-0.2, "#c4c3a1"],
-    [0, "#bebf97"],
-    [0.2, "#c9caaa"],
+  const layer = perforatedWall({ depth: layerDepth });
+  for (const [z, c, angle] of [
+    [-0.2, "#c4c3a1", -0.32],
+    [0, "#bebf97", 0.08],
+    [0.2, "#c9caaa", 0.42],
   ]) {
-    const m = addMesh(
-      g,
-      perforatedWall({ depth: layerDepth }),
-      c,
-      "wallMatrix",
-      {
-        roughness: 0.72,
-      },
-    );
-    m.position.z = z;
-    fibrils(g, {
-      z: z + layerDepth / 2 + 0.01,
-      angle: z < 0 ? -0.32 : z > 0 ? 0.42 : 0.08,
+    const m = addMesh(g, layer, c, "wallMatrix", {
+      roughness: 0.72,
     });
+    m.position.z = z;
+    fibrils(g, z + layerDepth / 2 + 0.01, angle);
   }
+  const pore = setHit(plasmodesma({ context: false }), "plasmodesmata");
   for (const [x, y] of wallHoles) {
-    const channel = plasmodesma({ context: false });
-    setHit(channel, "plasmodesmata");
+    const channel = pore.clone();
     // Preserve the pore diameter, while joining its membrane mouths to both
     // wall faces. A uniform scale left the mouths floating beyond the wall.
     channel.scale.set(0.46, 0.46, (layerDepth * 1.5) / 0.78);
@@ -122,25 +110,22 @@ function wallPatch() {
   };
   return g;
 }
+// The backbone, residue markers and interchain links follow the same twist.
+function chainPoint(row, col, t) {
+  const angle = t * 0.48,
+    c = Math.cos(angle),
+    s = Math.sin(angle),
+    x = row * 0.087,
+    z = col * 0.083;
+  return V(x * c - z * s, t * 2.7 - 1.35, x * s + z * c);
+}
 function cellulose() {
   const g = new T.Group();
   // Chain number and spacing are illustrative, not a claimed microfibril stoichiometry.
   for (let row = -1; row <= 1; row++)
     for (let col = -2; col <= 2; col++) {
       const points = [];
-      for (let i = 0; i <= 100; i++) {
-        const t = i / 100,
-          a = t * 0.48,
-          x = row * 0.087,
-          z = col * 0.083;
-        points.push(
-          V(
-            x * Math.cos(a) - z * Math.sin(a),
-            t * 2.7 - 1.35,
-            x * Math.sin(a) + z * Math.cos(a),
-          ),
-        );
-      }
+      for (let i = 0; i <= 100; i++) points.push(chainPoint(row, col, i / 100));
       tube(
         g,
         points,
@@ -149,17 +134,9 @@ function cellulose() {
         "glucanChain",
       );
       for (let i = 0; i < 18; i++) {
-        const t = (i + 0.5) / 18,
-          a = t * 0.48,
-          x = row * 0.087,
-          z = col * 0.083;
         ball(
           g,
-          [
-            x * Math.cos(a) - z * Math.sin(a),
-            t * 2.7 - 1.35,
-            x * Math.sin(a) + z * Math.cos(a),
-          ],
+          chainPoint(row, col, (i + 0.5) / 18).toArray(),
           [0.039, 0.046, 0.039],
           i % 2 ? "#b0ba82" : "#90a266",
           "glucanChain",
@@ -167,13 +144,10 @@ function cellulose() {
       }
     }
   for (let i = 0; i < 12; i++) {
-    const y = -1.18 + i * 0.21;
+    const t = (i + 1) / 13;
     tube(
       g,
-      [
-        [-0.1, y, -0.08],
-        [0.1, y + 0.02, -0.08],
-      ],
+      [chainPoint(0, 2, t), chainPoint(i % 2 ? 1 : -1, 2, t)],
       0.0055,
       "#cbd0b2",
       "glucanChain",
@@ -184,12 +158,12 @@ function cellulose() {
     {
       zh: "平行β-葡聚糖链",
       en: "Parallel beta-glucan chains",
-      position: [0.14, 0.9, 0.12],
+      position: [0.08, 0.9, 0.11],
     },
     {
       zh: "链间相互作用（示意）",
       en: "Interchain interactions (schematic)",
-      position: [0, -0.48, 0.11],
+      position: [0.02, -0.52, 0.17],
     },
   ];
   return g;
@@ -197,7 +171,9 @@ function cellulose() {
 function glucanChain() {
   const g = new T.Group();
   for (let unit = 0; unit < 6; unit++) {
-    const center = V((unit - 2.5) * 0.49, 0, 0),
+    // A half turn around the chain axis reverses both transverse coordinates.
+    const sign = unit % 2 ? -1 : 1,
+      center = V((unit - 2.5) * 0.49, 0, 0),
       points = [];
     for (let k = 0; k < 6; k++) {
       const a = (k / 6) * TAU;
@@ -207,8 +183,8 @@ function glucanChain() {
           .add(
             V(
               0.205 * Math.cos(a),
-              0.16 * Math.sin(a) * (unit % 2 ? -1 : 1),
-              k % 2 ? 0.035 : -0.035,
+              0.16 * Math.sin(a) * sign,
+              (k % 2 ? 0.035 : -0.035) * sign,
             ),
           ),
       );
@@ -229,11 +205,11 @@ function glucanChain() {
         "glucanChain",
       );
     }
-    const side = points[2].clone().add(V(-0.03, unit % 2 ? -0.15 : 0.15, 0.03));
+    const side = points[2].clone().add(V(-0.03, sign * 0.15, sign * 0.03));
     tube(g, [points[2], side], 0.016, "#a2ae7b", "glucanChain");
     ball(g, side.toArray(), [0.035, 0.035, 0.035], "#a8b681", "glucanChain");
     if (unit < 5) {
-      const oxygen = center.clone().add(V(0.245, 0, 0.035));
+      const oxygen = center.clone().add(V(0.245, 0, 0.035 * sign));
       ball(
         g,
         oxygen.toArray(),
@@ -243,7 +219,7 @@ function glucanChain() {
       );
       tube(
         g,
-        [points[0], oxygen, V(center.x + 0.285, 0, 0.035)],
+        [points[0], oxygen, V(center.x + 0.285, 0, points[0].z)],
         0.017,
         "#a3ae82",
         "glucanChain",
@@ -256,7 +232,7 @@ function glucanChain() {
     {
       zh: "相邻糖单元交替取向",
       en: "Alternating glucosyl orientation",
-      position: [-0.5, 0.22, 0.02],
+      position: [-0.38, 0.28, 0.02],
     },
   ];
   return g;
@@ -302,7 +278,7 @@ function wallMatrix() {
     {
       zh: "果胶与半纤维素网络",
       en: "Pectin and hemicellulose network",
-      position: [0.12, 0.1, 0.24],
+      position: [0.19, 0.23, 0.14],
     },
     {
       zh: "邻近微纤丝（背景）",
@@ -313,7 +289,8 @@ function wallMatrix() {
   g.rotation.set(0.18, -0.3, -0.12);
   return g;
 }
-function channelMembrane(g, id = "pdMembrane") {
+function channelMembrane(g) {
+  const id = "pdMembrane";
   for (const [start, end, cap] of [
     [0.2 * Math.PI, 1.8 * Math.PI, false],
     [1.8 * Math.PI, 2.2 * Math.PI, true],
@@ -340,7 +317,8 @@ function channelMembrane(g, id = "pdMembrane") {
     ring(g, [0, 0, z], 0.43, 0.024, "#779e91", id);
   }
 }
-function desmotubule(g, id = "pdDesmotubule") {
+function desmotubule(g) {
+  const id = "pdDesmotubule";
   const m = annularWall(g, 0.103, 0.041, 1.9, 0, TAU, "#aa93ba", id);
   m.rotation.x = Math.PI / 2;
   for (const side of [-1, 1])
@@ -363,13 +341,14 @@ function plasmodesma({ context = true } = {}) {
   desmotubule(g);
   for (let level = 0; level < 3; level++)
     for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * TAU,
+      // Span both walls while leaving the longitudinal cut free of spokes.
+      const a = ((i + 1) / 8) * TAU,
         z = (level - 1) * 0.43;
       tube(
         g,
         [
-          [Math.cos(a) * 0.11, Math.sin(a) * 0.11, z],
-          [Math.cos(a) * 0.39, Math.sin(a) * 0.39, z],
+          [Math.cos(a) * 0.1, Math.sin(a) * 0.1, z],
+          [Math.cos(a) * 0.41, Math.sin(a) * 0.41, z],
         ],
         0.008,
         "#bec8b2",
@@ -393,7 +372,7 @@ function plasmodesma({ context = true } = {}) {
     m.userData.context = true;
   }
   g.userData.partAnchors = {
-    pdMembrane: [0.4, 0, 0.66],
+    pdMembrane: [0.43, 0, 0.78],
     pdDesmotubule: [0, 0, 1],
   };
   g.userData.landmarks = [
@@ -415,20 +394,20 @@ export function plantWallDetail(id) {
   if (id === "plasmodesmata") return plasmodesma();
   if (id === "pdMembrane") {
     const g = new T.Group();
-    channelMembrane(g, id);
+    channelMembrane(g);
     g.rotation.set(0.22, -0.55, 0);
     g.userData.landmarks = [
       {
         zh: "膜包围细胞质通道",
         en: "Membrane-lined cytoplasmic channel",
-        position: [0.43, 0, 0.6],
+        position: [0.26, 0.34, 0.6],
       },
     ];
     return g;
   }
   if (id === "pdDesmotubule") {
     const g = new T.Group();
-    desmotubule(g, id);
+    desmotubule(g);
     g.rotation.set(0.3, -0.55, 0);
     g.userData.landmarks = [
       {

@@ -104,14 +104,28 @@ export function bindSurfaceLabel(
   const positions = mesh.geometry.attributes.position;
   const vertex = new THREE.Vector3(),
     point = new THREE.Vector3();
-  const instanceMatrix = instanceIndex === null ? null : new THREE.Matrix4();
+  const instanceMatrix = mesh.isInstancedMesh ? new THREE.Matrix4() : null;
+  const hint = new THREE.Vector3();
+  // For static bilayers the label hint is already in the leaflet's frame.
+  if (instanceMatrix && instanceIndex === null) {
+    hint.fromArray(label.position);
+    let best = Infinity;
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, instanceMatrix);
+      const distance = point
+        .setFromMatrixPosition(instanceMatrix)
+        .distanceToSquared(hint);
+      if (distance < best) {
+        best = distance;
+        instanceIndex = i;
+      }
+    }
+  }
+  hint.fromArray(target);
   let nearest = Infinity;
   for (let i = 0; i < positions.count; i++) {
     point.fromBufferAttribute(positions, i);
-    const distance =
-      (point.x - target[0]) ** 2 +
-      (point.y - target[1]) ** 2 +
-      (point.z - target[2]) ** 2;
+    const distance = point.distanceToSquared(hint);
     if (distance < nearest) {
       nearest = distance;
       vertex.copy(point);

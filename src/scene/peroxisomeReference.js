@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import catalaseData from "./data/enzyme-1dgf.json";
 import oxidaseData from "./data/enzyme-7q86.json";
-const V = (...p) => new THREE.Vector3(...p);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
 function mesh(g, geometry, color, id) {
   const m = new THREE.Mesh(
     geometry,
@@ -13,22 +13,20 @@ function mesh(g, geometry, color, id) {
 }
 function reference(data, id) {
   const g = new THREE.Group(),
-    box = new THREE.Box3();
-  Object.values(data.chains)
-    .flat()
-    .forEach((p) => box.expandByPoint(V(...p.slice(2))));
+    box = new THREE.Box3(),
+    scratch = V(),
+    chains = Object.values(data.chains);
+  for (const rows of chains)
+    for (const row of rows) box.expandByPoint(scratch.fromArray(row, 2));
   const center = box.getCenter(V()),
     size = box.getSize(V()),
     scale = 3 / Math.max(size.x, size.y, size.z),
-    convert = (p) =>
-      V(...p)
-        .sub(center)
-        .multiplyScalar(scale);
+    convert = (p) => p.sub(center).multiplyScalar(scale);
   const palette =
     id === "catalase"
       ? ["#7f9f8b", "#b3c4a6", "#8eacaa", "#c5ba91"]
       : ["#a89e73", "#c8bc91"];
-  Object.entries(data.chains).forEach(([chain, rows], i) => {
+  chains.forEach((rows, i) => {
     let path = [],
       previous = null;
     const flush = () => {
@@ -47,7 +45,7 @@ function reference(data, id) {
       );
     };
     for (const row of rows) {
-      const raw = V(...row.slice(2));
+      const raw = V().fromArray(row, 2);
       if (
         previous &&
         (row[0] !== previous.seq + 1 || raw.distanceTo(previous.raw) > 6)
@@ -55,7 +53,7 @@ function reference(data, id) {
         flush();
         path = [];
       }
-      path.push(convert(row.slice(2)));
+      path.push(convert(raw.clone()));
       previous = { seq: row[0], raw };
     }
     flush();
@@ -63,7 +61,7 @@ function reference(data, id) {
   const anchors = [];
   for (const atoms of Object.values(data.cofactors)) {
     const positions = new Map(
-      atoms.map((row) => [row[0], convert(row.slice(2))]),
+      atoms.map((row) => [row[0], convert(V().fromArray(row, 2))]),
     );
     for (const row of atoms) {
       const p = positions.get(row[0]),
@@ -90,9 +88,9 @@ function reference(data, id) {
       m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
     }
     anchors.push(
-      positions.has("FE")
-        ? positions.get("FE")
-        : positions.get("N5") || positions.values().next().value,
+      positions.get("FE") ??
+        positions.get("N5") ??
+        positions.values().next().value,
     );
   }
   // One real cofactor location is annotated; all deposited copies remain visible.
@@ -104,26 +102,23 @@ function reference(data, id) {
       position: anchor.toArray(),
     },
   ];
+  g.rotation.set(0.18, -0.25, -0.08);
   return g;
 }
 export function peroxisomeReference(id) {
-  if (id === "catalase" || id === "acylCoAOxidase") {
-    const g = reference(id === "catalase" ? catalaseData : oxidaseData, id);
-    g.rotation.set(0.18, -0.25, -0.08);
-    return g;
-  }
+  if (id === "catalase" || id === "acylCoAOxidase")
+    return reference(id === "catalase" ? catalaseData : oxidaseData, id);
   if (id === "oxidativeEnzymes") {
     const g = new THREE.Group(),
       cat = reference(catalaseData, "catalase"),
       oxi = reference(oxidaseData, "acylCoAOxidase");
     cat.position.set(-1.85, 0, 0);
     oxi.position.set(1.85, 0, 0);
-    cat.rotation.set(0.18, -0.25, -0.08);
-    oxi.rotation.set(0.18, -0.25, -0.08);
     g.add(cat, oxi);
+    // Visible backbone points in the paired 1DGF / 7Q86 view.
     g.userData.partAnchors = {
-      catalase: [-1.85, 0.6, 0.4],
-      acylCoAOxidase: [1.85, 0.6, 0.4],
+      catalase: [-1.837235, 0.616595, 0.6502],
+      acylCoAOxidase: [1.860393, 0.613511, 0.603709],
     };
     return g;
   }

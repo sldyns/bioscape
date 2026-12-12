@@ -119,7 +119,7 @@ assert.deepEqual([...covered].sort(), [
 assert.equal(adapterCounts.plasmodesmata, 168);
 assert.equal(poses, 756, "retain every original B-group comparison");
 console.log(
-  `PASS: ${poses} B-group comparisons retain immutable ae697be source and every pose. Unchanged models remain fully exact. Plasmodesmata checks axial solute spacing and unchanged passage times, stomata checks the nuclear compartment and membrane-anchored tracer paths, and osmoticBalance retains every old subtree plus an asserted cut face. All current poses pass whole-scene repeated/reverse seeks and exact resource identities.`,
+  `PASS: ${poses} B-group comparisons retain immutable ae697be source and every pose. Unchanged models remain fully exact. Plasmodesmata checks axial solute spacing and unchanged passage times, stomata checks the nuclear compartment and membrane-anchored tracer paths, and osmoticBalance checks the rigid solute rotation, tracer clearance, surface label and cut face. All current poses pass whole-scene repeated/reverse seeks and exact resource identities.`,
 );
 
 console.log(JSON.stringify({ adapterCounts }));

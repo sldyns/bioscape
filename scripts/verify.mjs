@@ -114,6 +114,7 @@ try {
     "tests/prepared-line-curve.mjs",
     "tests/process-contract.mjs",
     "tests/repair-base-reference-scope.mjs",
+    "tests/chromatin-strand-reference-scope.mjs",
     "tests/process-geometry-cache-exact.mjs",
     "tests/process-geometry-cache-b-exact.mjs",
     "tests/secretion-refinement.mjs",

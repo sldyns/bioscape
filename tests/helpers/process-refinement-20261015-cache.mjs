@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { Euler, Object3D, Quaternion, TorusGeometry } from "three";
 import { processCacheSnapshot } from "./process-cache-snapshot.mjs";
+import { strandSnapshot } from "./chromatin-strand-cache.mjs";
+import { tadArcChecks } from "./tad-arc-cache.mjs";
+import { soluteSnapshot, checkSolutes } from "./osmotic-solute-cache.mjs";
+import { ringSnapshot, checkRingLabel } from "./division-ring-cache.mjs";
 import manifest from "./process-refinement-20261015-manifest.mjs";
 export const refinementIDs = Object.keys(manifest);
-// These roots contain the explicitly reviewed art changes; all remaining roots
-// retain complete byte/state equality, including unnamed objects by ordinal.
+// These are the replaced assemblies. Other roots retain complete byte/state
+// equality, except for individually verified fields in the adapters below.
 const changed = {
   bacterialDivision: [2, 3, 4, 5],
   chromatinAccess: [1],
@@ -13,11 +17,11 @@ const changed = {
   osmoticBalance: [],
 };
 const movedLabels = {
-  bacterialDivision: [2, 3, 7, 8],
+  bacterialDivision: [2, 3, 5, 7, 8],
   chromatinAccess: [1],
-  tad: [],
+  tad: [2, 3, 4], // Positions checked against the analytic DNA path below.
   dnaRepair: [],
-  osmoticBalance: [],
+  osmoticBalance: [0],
 };
 const reviewedRepairLabelText = {
   5: {
@@ -321,11 +325,24 @@ export function createRefinementComparison(id, model, reference) {
           `${context}: root ${field}`,
         );
       assert.deepEqual(model.camera, reference.camera, `${context}: camera`);
-      assert.deepEqual(
-        model.group.userData,
-        reference.group.userData,
-        `${context}: all semantic userData`,
-      );
+      const tad =
+        id === "tad"
+          ? tadArcChecks(
+              model,
+              reference,
+              context,
+              subtree,
+              tadDeletedSiteSnapshot,
+            )
+          : null;
+      if (id === "bacterialDivision") checkRingLabel(model, reference, context);
+      if (id === "osmoticBalance") checkSolutes(model, context);
+      if (!tad)
+        assert.deepEqual(
+          model.group.userData,
+          reference.group.userData,
+          `${context}: all semantic userData`,
+        );
       assert.equal(model.labels.length, reference.labels.length);
       model.labels.forEach((l, i) => {
         const old = reference.labels[i];
@@ -366,20 +383,28 @@ export function createRefinementComparison(id, model, reference) {
         }
         assert(l.position.every(Number.isFinite));
       });
+      function reviewedSnapshot(o, old, i) {
+        if (id === "osmoticBalance")
+          return soluteSnapshot(o, old, i, context, subtree);
+        if (id === "bacterialDivision")
+          return ringSnapshot(o, old, i, context, subtree);
+        if (id === "dnaRepair")
+          return repairBases.has(o.name)
+            ? repairBaseSnapshot(o, old, model.group, context)
+            : historicalUserDataSnapshot(o, old);
+        if (tad) return tad(o, old, i);
+        if (id === "chromatinAccess")
+          return strandSnapshot(o, old, context, subtree);
+        return subtree(o);
+      }
       model.group.children.forEach((o, i) => {
         if (categories[i] !== "unchanged") return;
         const j = id === "osmoticBalance" && i > 1 ? i - 1 : i;
         const old = reference.group.children[j];
         assert.deepEqual(
-          id === "dnaRepair"
-            ? repairBases.has(o.name)
-              ? repairBaseSnapshot(o, old, model.group, context)
-              : historicalUserDataSnapshot(o, old)
-            : id === "tad" && i === 8
-              ? tadDeletedSiteSnapshot(o, old, context)
-              : subtree(o),
+          reviewedSnapshot(o, old, i),
           subtree(old),
-          `${context}: unchanged root ordinal ${i}`,
+          `${context}: retained root ordinal ${i}`,
         );
       });
       // Schematic changed assemblies retain finite physical depth and a real cleft.

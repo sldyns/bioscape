@@ -19,8 +19,7 @@ function create() {
   const cellulose = k.material("#b9a271"),
     newCellulose = k.material("#d3ac6e"),
     cesa = k.material("#688d84"),
-    micro = k.material("#9b92af"),
-    pressure = k.material("#83aeb7");
+    micro = k.material("#9b92af");
   const box = new THREE.BoxGeometry(1, 1, 1);
   const panel = k.mesh(box, pm, [0, 0, 0], patch);
   panel.scale.set(5, 4, 0.1);
@@ -30,7 +29,13 @@ function create() {
   const cortical = [];
   for (let i = 0; i < 7; i++) {
     const y = -1.8 + i * 0.6;
-    k.segment([-2.42, y, 0.9], [2.42, y + 0.12, 0.9], 0.045, cellulose, patch);
+    k.segment(
+      [-2.42, y, 0.85],
+      [2.42, y + 0.12, 0.85],
+      0.045,
+      cellulose,
+      patch,
+    );
     if (i < 6)
       cortical.push(
         k.segment(
@@ -47,20 +52,30 @@ function create() {
   });
   leafletEdge(k, patch, cesa);
   // A shallow common twist keeps chains parallel instead of drawing springs.
-  const bundlePoints = [];
-  for (let i = 0; i <= 96; i++) {
-    const t = i / 96,
-      a = t * Math.PI * 4;
-    bundlePoints.push(
-      new THREE.Vector3(t * 4.84, 0.025 * Math.sin(a), 0.025 * Math.cos(a)),
+  function tubeGeometry(points, segments, radius) {
+    return new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3(points),
+      segments,
+      radius,
+      8,
     );
   }
-  const bundleGeometry = new THREE.TubeGeometry(
-    new THREE.CatmullRomCurve3(bundlePoints),
-    128,
-    0.013,
-    8,
-  );
+  function fiberGeometry(samples, length, twist, radius) {
+    const points = [];
+    for (let i = 0; i <= samples; i++) {
+      const t = i / samples,
+        angle = t * Math.PI * 4;
+      points.push(
+        new THREE.Vector3(
+          t * length,
+          twist * Math.sin(angle),
+          twist * Math.cos(angle),
+        ),
+      );
+    }
+    return tubeGeometry(points, 128, radius);
+  }
+  const bundleGeometry = fiberGeometry(96, 4.84, 0.025, 0.013);
   for (let row = 0; row < 7; row++)
     for (let strand = 0; strand < 3; strand++) {
       const m = k.mesh(
@@ -71,36 +86,56 @@ function create() {
       );
       m.name = "Parallel cellulose wall bundle";
     }
-  const depositPoints = [];
-  for (let i = 0; i <= 128; i++) {
-    const t = i / 128,
-      a = t * Math.PI * 4;
-    depositPoints.push(
-      new THREE.Vector3(t * 4.3, 0.012 * Math.sin(a), 0.012 * Math.cos(a)),
-    );
-  }
-  const depositGeometry = new THREE.TubeGeometry(
-    new THREE.CatmullRomCurve3(depositPoints),
-    128,
-    0.017,
-    8,
+  const depositGeometry = fiberGeometry(128, 4.3, 0.012, 0.017);
+  // Share one curved bridge. Its ends land on the facing outer strands
+  // at the four wave extrema, so they stay attached as the wall extends.
+  const bridge = k.tube(
+    [
+      [0, 0.026, 0],
+      [0.12, 0.3, 0.05],
+      [0, 0.574, 0],
+    ],
+    0.013,
+    wall,
+    patch,
+    16,
   );
   for (let row = 0; row < 6; row++)
-    for (let i = 0; i < 4; i++)
-      k.tube(
-        [
-          [-2 + i * 1.2, -1.78 + row * 0.6, 1],
-          [-1.85 + i * 1.2, -1.48 + row * 0.6, 1.06],
-          [-1.95 + i * 1.2, -1.18 + row * 0.6, 1],
-        ],
-        0.013,
-        wall,
-        patch,
-        16,
+    for (let i = 0; i < 4; i++) {
+      const link =
+        row || i ? k.mesh(bridge.geometry, wall, [0, 0, 0], patch) : bridge;
+      const point = bundleGeometry.parameters.path.points[12 + i * 24];
+      link.position.set(
+        point.x - 2.42,
+        point.y - 1.8 + row * 0.6,
+        point.z + 0.95,
       );
-  const machines = [],
-    synthaseHelices = [],
-    synthaseOutlets = [];
+    }
+  // The three helices around each lobe need a third-turn separation
+  // and sufficient pitch for their 0.024-wide tubes.
+  const helixPoints = [];
+  for (let j = 0; j <= 24; j++) {
+    const t = j / 24,
+      angle = t * Math.PI * 5;
+    helixPoints.push(
+      new THREE.Vector3(
+        0.025 * Math.cos(angle),
+        0.025 * Math.sin(angle),
+        -0.1 + t * 0.24,
+      ),
+    );
+  }
+  const helix = tubeGeometry(helixPoints, 32, 0.012),
+    outlet = tubeGeometry(
+      [
+        new THREE.Vector3(0.18, 0, 0.12),
+        new THREE.Vector3(0.09, 0, 0.31),
+        new THREE.Vector3(0, 0, 0.51),
+      ],
+      24,
+      0.018,
+    );
+  const machines = [];
   for (let i = 0; i < 6; i++) {
     const machine = new THREE.Group();
     patch.add(machine);
@@ -128,45 +163,10 @@ function create() {
           cesa,
           machine,
         );
-        // All six rosettes use the same local helix and outlet geometry.
-        // Share their static buffers; each machine still owns its mesh nodes.
-        const helixIndex = lobe * 3 + n;
-        if (!synthaseHelices[helixIndex]) {
-          const helix = [];
-          for (let j = 0; j <= 24; j++) {
-            const t = j / 24;
-            helix.push([
-              cx + 0.025 * Math.cos(t * Math.PI * 8 + n),
-              cy + 0.025 * Math.sin(t * Math.PI * 8 + n),
-              -0.1 + t * 0.24,
-            ]);
-          }
-          synthaseHelices[helixIndex] = k.tube(
-            helix,
-            0.012,
-            cesa,
-            machine,
-            32,
-          ).geometry;
-        } else {
-          k.mesh(synthaseHelices[helixIndex], cesa, [0, 0, 0], machine);
-        }
+        k.mesh(helix, cesa, [cx, cy, 0], machine).rotation.z =
+          (n * Math.PI * 2) / 3;
       }
-      if (!synthaseOutlets[lobe]) {
-        synthaseOutlets[lobe] = k.tube(
-          [
-            [cx, cy, 0.12],
-            [cx * 0.5, cy * 0.5, 0.31],
-            [0, 0, 0.51],
-          ],
-          0.018,
-          newCellulose,
-          machine,
-          24,
-        ).geometry;
-      } else {
-        k.mesh(synthaseOutlets[lobe], newCellulose, [0, 0, 0], machine);
-      }
+      k.mesh(outlet, newCellulose, [0, 0, 0], machine).rotation.z = a;
     }
     const fibers = [];
     for (let j = 0; j < 3; j++) {
@@ -175,26 +175,20 @@ function create() {
       m.name = "Deposited cellulose microfibril";
       fibers.push(m);
     }
-    const outlet = k.segment(
-      [0, 0, 0.13],
-      [0, 0, 0.52],
-      0.045,
-      newCellulose,
-      machine,
-    );
-    machines.push({ machine, fibers, outlet, direction, y: -1.55 + i * 0.6 });
+    k.segment([0, 0, 0.13], [0, 0, 0.54], 0.056, newCellulose, machine);
+    machines.push({ machine, fibers, direction, y: -1.55 + i * 0.6 });
   }
   const arrows = [];
   for (const y of [-1.2, 0, 1.2]) {
     const a = new THREE.ArrowHelper(
       new THREE.Vector3(0, 0, 1),
       new THREE.Vector3(0, y, -1.65),
-      1.05,
-      pressure.color,
+      1.6,
+      0x83aeb7,
       0.19,
       0.12,
     );
-    group.add(a);
+    patch.add(a);
     arrows.push(a);
   }
   const expandArrows = [];
@@ -212,7 +206,7 @@ function create() {
   }
   const labels = [
     k.label([-2.5, 2.6, 1], "细胞壁 · 胞外侧", "Cell wall · extracellular", 3),
-    k.label([-2.6, -2.35, 0], "质膜", "Plasma membrane", 2),
+    k.label([0, -1.7, 0.05], "质膜", "Plasma membrane", 2),
     k.label(
       [1.7, -1.2, -0.55],
       "皮层微管 · 胞质侧",
@@ -231,7 +225,7 @@ function create() {
       "New cellulose microfibrils",
       2,
     ),
-    k.label([-1.1, -0.4, -1.6], "膨压作用于细胞壁", "Turgor loads the wall", 2),
+    k.label([0, 0, -0.05], "膨压作用于细胞壁", "Turgor loads the wall", 2),
   ];
   function update(value, parameters = {}) {
     const p = clamp(value),
@@ -239,16 +233,21 @@ function create() {
       deposition = ease(p, 0.14, 0.82),
       extension = yielding ? ease(p, 0.55, 1) * 0.32 : 0;
     patch.scale.y = 1 + extension;
+    const inverseStretch = 1 / patch.scale.y;
     depositGeometry.setDrawRange(0, Math.floor(128 * deposition) * 48);
     machines.forEach(({ machine, fibers, direction, y }) => {
       const start = -direction * 2.15,
         x = start + direction * 4.3 * deposition;
       machine.position.set(x, y, 0);
-      machine.scale.y = 1 / (1 + extension);
+      machine.scale.y = inverseStretch;
       fibers.forEach((m, j) => {
         m.visible = p >= 0.14;
-        m.position.set(start, y + (j - 1) * 0.038, 0.52 + (j - 1) * 0.018);
-        m.scale.set(1, 1 / (1 + extension), 1);
+        m.position.set(
+          start,
+          y + (j - 1) * 0.038 * inverseStretch,
+          0.52 + (j - 1) * 0.018,
+        );
+        m.scale.y = inverseStretch;
       });
     });
     arrows.forEach((a) => {
@@ -256,19 +255,18 @@ function create() {
     });
     expandArrows.forEach((a, i) => {
       a.visible = p >= 0.55 && yielding;
-      a.position.y = (i ? 1 : -1) * (1.25 + extension);
+      a.position.y = (i ? 1 : -1) * (1.25 + 2 * extension);
     });
     anchorLabel(labels[0], wallPanel, group);
-    labels[1].position.splice(0, 3, 0, -1.7 * (1 + extension), 0.05);
+    labels[1].position[1] = -1.7 * patch.scale.y;
     anchorLabel(labels[2], cortical[3], group);
     anchorLabel(labels[3], machines[0].machine.children[0], group);
     anchorLabel(
       labels[4],
       machines[4].fibers[1],
       group,
-      Math.max(0, Math.floor((128 * deposition) / 2) * 9),
+      Math.floor(64 * deposition) * 9,
     );
-    labels[5].position.splice(0, 3, 0, 0, -0.6);
     labels[4].active = p >= 0.2;
     labels[5].active = p >= 0.46;
     group.userData = {

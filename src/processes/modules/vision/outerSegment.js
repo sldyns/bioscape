@@ -190,7 +190,7 @@ export function rodChannel(k) {
       helix.rotation.z = -offset;
     }
     k.ball([0.105, 0, -0.27], [0.16, 0.14, 0.095], domains, subunit);
-    k.ball([-0.026, 0, 0.16], [0.13, 0.14, 0.075], donor, subunit).name =
+    k.ball([-0.026, 0, 0.25], [0.13, 0.14, 0.075], donor, subunit).name =
       "cng-extracellular-domain";
     const tongue = k.mesh(bladeGeometry, gateMaterial, [0, 0, -0.032], channel);
     tongue.name = "cng-gate-sector";

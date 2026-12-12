@@ -185,7 +185,7 @@ function membranePatch() {
     {
       zh: "过氧化物酶体基质侧",
       en: "Peroxisomal matrix face",
-      position: [-0.6, -0.15, 0.35],
+      position: [-0.6, -0.015, 0.6],
     },
     {
       zh: "膜运输蛋白示意",

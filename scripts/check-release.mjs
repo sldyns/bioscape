@@ -157,6 +157,27 @@ for (const entry of Object.values(processCatalog)) {
 const files = fs
   .readdirSync(dist, { recursive: true })
   .filter((name) => fs.statSync(path.join(dist, name)).isFile());
+// A worker URL missed by the shared build would silently produce another
+// self-contained copy of Three. Check the actual imports in the release.
+for (const prefix of ["three-core-", "scene-geometry-"]) {
+  const chunks = files.filter(
+    (file) => path.basename(file).startsWith(prefix) && file.endsWith(".js"),
+  );
+  assert.equal(chunks.length, 1, `Expected a single shared ${prefix} module`);
+  for (const worker of ["cell", "picking"]) {
+    const entries = files.filter(
+      (file) =>
+        path.basename(file).startsWith(worker + ".worker-") &&
+        file.endsWith(".js"),
+    );
+    assert.equal(entries.length, 1, `Expected one ${worker} worker`);
+    const code = fs.readFileSync(path.join(dist, entries[0]), "utf8");
+    assert(
+      code.includes("./" + path.basename(chunks[0])),
+      `${worker} must reuse ${prefix}`,
+    );
+  }
+}
 // The worker and the main-thread fallback must share the same coordinates.
 // Compare the exported table too, so stripping named exports cannot lose data.
 const coordinates = path.join(root, "src/scene/data");

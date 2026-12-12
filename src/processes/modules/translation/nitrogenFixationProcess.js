@@ -204,15 +204,10 @@ function create({ rootId = "bacterium" } = {}) {
     );
     base.name =
       y < 0 ? "Fe-protein-lower-nucleotide" : "Fe-protein-upper-nucleotide";
-    const phosphates = [];
-    for (let j = 0; j < 3; j++)
-      phosphates.push(k.ball([-0.06 + j * 0.13, 0, 0], 0.068, sulfur, g));
-    atps.push({ g, phosphates });
+    for (const x of [-0.06, 0.07]) k.ball([x, 0, 0], 0.068, sulfur, g);
+    const terminal = k.ball([0.2, 0, 0], 0.068, sulfur, g);
+    atps.push({ g, terminal, free: k.ball([0, 0, 0], 0.068, sulfur) });
   }
-  const freePi = [
-    k.ball([0, 0, 0], 0.068, sulfur),
-    k.ball([0, 0, 0], 0.068, sulfur),
-  ];
   const donor = new THREE.Group();
   donor.name = "nitrogen-reduced-donor";
   group.add(donor);
@@ -225,16 +220,12 @@ function create({ rootId = "bacterium" } = {}) {
     k.material("#86a49b", { side: THREE.DoubleSide }),
   );
   cubane(k, donor, [0.08, 0.05, 0.31], 0.08, iron, sulfur);
-  const electron = k.ball(
-    [0, 0, 0],
-    0.095,
-    k.material("#e4c577", { emissive: "#af8135", emissiveIntensity: 0.35 }),
-  );
-  const relay = k.ball(
-    [0, 0, 0],
-    0.095,
-    k.material("#e4c577", { emissive: "#af8135", emissiveIntensity: 0.35 }),
-  );
+  const charge = k.material("#e4c577", {
+    emissive: "#af8135",
+    emissiveIntensity: 0.35,
+  });
+  const electron = k.ball([0, 0, 0], 0.095, charge);
+  const relay = k.ball([0, 0, 0], 0.095, charge);
   const substrate = new THREE.Group();
   substrate.name = "dinitrogen-bond-symbol";
   group.add(substrate);
@@ -366,26 +357,24 @@ function create({ rootId = "bacterium" } = {}) {
       exposed = parameters.oxygen === "exposed",
       blocked = exposed && p >= 0.19;
     const run = phase(p, 0.16, 0.78) * 8,
-      cycle = Math.min(7, Math.floor(run)),
       q = run >= 8 ? 1 : run - Math.floor(run),
       dock = ease(q, 0, 0.24) * (1 - ease(q, 0.72, 0.98));
     const active = p >= 0.16 && p < 0.78 && !blocked;
-    fe.position.set(
-      blocked ? -2.95 : -2.95 + 1.15 * (active ? dock : 0),
-      0,
-      0.08,
-    );
-    fe.rotation.z = blocked ? -0.08 : 0;
+    const retreat = blocked ? ease(p, 0.19, 0.215) : 0;
+    fe.position.set(-2.95 + 1.15 * dock * (1 - retreat), 0, 0.08);
+    fe.rotation.z = -0.08 * retreat;
     const hydrolyzed = q > 0.57 && active;
-    for (let i = 0; i < atps.length; i++) {
-      atps[i].phosphates[2].visible = !hydrolyzed;
-      atps[i].g.position.x = -0.44 - (active ? 0.22 * ease(q, 0.76, 1) : 0);
-      freePi[i].visible = hydrolyzed;
-      freePi[i].position.set(
-        fe.position.x + 0.15 + 0.6 * ease(q, 0.57, 0.95),
-        (i ? 1 : -1) * (0.48 + 0.7 * ease(q, 0.57, 0.95)),
-        0.6,
-      );
+    const release = ease(q, 0.57, 0.95);
+    const exchange = active ? Math.sin(Math.PI * ease(q, 0.76, 1)) : 0;
+    for (const { g, terminal, free } of atps) {
+      g.position.x = -0.44 - 0.22 * exchange;
+      terminal.visible = !hydrolyzed;
+      free.visible = hydrolyzed;
+      // Begin at the bound phosphate, in the same unrotated active frame.
+      free.position.copy(terminal.position).add(g.position).add(fe.position);
+      free.position.x += 0.99 * release;
+      free.position.y += Math.sign(g.position.y) * 0.7 * release;
+      free.position.z += 0.05 * release;
     }
     // The catalytic P-cluster transfer precedes Fe-protein replenishment.
     relay.visible = active && q >= 0.25 && q < 0.43;
@@ -406,31 +395,28 @@ function create({ rootId = "bacterium" } = {}) {
         0.6,
       );
     }
-    const product = blocked ? 0 : ease(p, 0.8, 0.98),
+    const arrival = ease(p, 0.02, 0.15),
+      product = blocked ? 0 : ease(p, 0.8, 0.98),
       converted = !blocked && p >= 0.8,
       productFormation = blocked ? 0 : ease(p, 0.8, 0.85);
     substrate.visible = !converted;
     substrate.position.set(
-      2.75 - 2.45 * ease(p, 0.02, 0.15),
-      1.65 - 0.81 * ease(p, 0.02, 0.15),
-      0.72 - 0.44 * ease(p, 0.02, 0.15),
+      2.75 - 2.45 * arrival,
+      1.65 - 0.81 * arrival,
+      0.72 - 0.44 * arrival,
     );
     substrate.scale.setScalar(blocked ? 1 : 1 - 0.35 * ease(p, 0.52, 0.78));
+    const substrateRadius = 0.17 * substrate.scale.x;
     nitrogenAtoms.forEach((atom, i) => {
-      atom.position.set(
-        substrate.position.x + (i ? 0.17 : -0.17) * substrate.scale.x,
-        substrate.position.y,
-        substrate.position.z,
-      );
+      atom.position.copy(substrate.position);
+      atom.position.x += i ? substrateRadius : -substrateRadius;
       atom.position.lerp(ammoniaDestinations[i], product);
-      const substrateRadius = 0.17 * substrate.scale.x;
       atom.scale.setScalar(
         substrateRadius + (0.19 - substrateRadius) * product,
       );
-    });
-    ammonia.forEach((g, i) => {
+      const g = ammonia[i];
       g.visible = productFormation > 0;
-      g.position.copy(nitrogenAtoms[i].position);
+      g.position.copy(atom.position);
       g.scale.setScalar(productFormation);
     });
     h2.visible = productFormation > 0;
@@ -444,18 +430,21 @@ function create({ rootId = "bacterium" } = {}) {
         0.65,
       );
     });
+    const exposure = ease(p, 0.02, 0.2);
     o2s.forEach((o, i) => {
       o.visible = exposed;
       o.position.set(
-        1.8 + i * 0.6 - (0.7 + i * 0.3) * ease(p, 0.02, 0.2),
-        2.35 - i * 0.45 - 0.7 * ease(p, 0.02, 0.2),
+        1.8 + i * 0.6 - (0.7 + i * 0.3) * exposure,
+        2.35 - i * 0.45 - 0.7 * exposure,
         0.75,
       );
     });
-    damage.visible = blocked;
+    if (damage.visible !== blocked) {
+      moMat.color.set(blocked ? "#ac9690" : "#879ea7");
+      betaMat.color.set(blocked ? "#b6a69b" : "#a3b8ab");
+      damage.visible = blocked;
+    }
     damage.scale.setScalar(1 + 0.07 * Math.sin(p * 8));
-    moMat.color.set(blocked ? "#ac9690" : "#879ea7");
-    betaMat.color.set(blocked ? "#b6a69b" : "#a3b8ab");
     labels[7].active = !blocked && p >= 0.8;
     labels[7].text =
       labels[7].active && productFormation < 1

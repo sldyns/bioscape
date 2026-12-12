@@ -192,10 +192,6 @@ const process = {
       [0, 0, -0.2],
       protoplast,
     );
-    const membranePoints = rounded(4.73, 5.23, 0.64)
-      .getPoints(96)
-      .map((p) => [p.x, p.y, 0.31]);
-    membranePoints.push(membranePoints[0]);
     bilayerOutline(
       k,
       protoplast,
@@ -204,7 +200,7 @@ const process = {
         .map((p) => [p.x, p.y, 0.36]),
       { gap: 0.065, head: 0.021 },
     );
-    const vacuole = k.mesh(
+    k.mesh(
       new THREE.ExtrudeGeometry(vacuoleSection(3.95, 4.38, 0.9), {
         depth: 0.35,
         bevelEnabled: true,
@@ -230,30 +226,30 @@ const process = {
     );
     // Slightly raised cut-edge lip makes the vacuolar lumen unambiguous.
     k.tube(tonoplast, 0.012, k.material("#d0e3dd"), protoplast);
-    const nucleus = k.ball(
+    k.ball(
       [-1.92, -0.78, 0.1],
       [0.29, 0.45, 0.17],
       k.material("#a992aa"),
       protoplast,
     );
     k.ball([-1.93, -0.79, 0.16], 0.1, k.material("#796a86"), protoplast);
-    const external = [];
+    const extraSolutes = [],
+      soluteMat = k.material("#b89b6c");
     for (let i = 0; i < 40; i++) {
       const side = i % 4,
-        t = (Math.floor(i / 4) + 0.5) / 10;
+        row = Math.floor(i / 4),
+        t = (row + 0.5) / 10;
       const x = side < 2 ? (side === 0 ? -3.1 : 3.1) : -2.8 + 5.6 * t;
       const y = side < 2 ? -2.85 + 5.7 * t : side === 2 ? -3.18 : 3.18;
-      external.push(k.ball([x, y, 0.12], 0.065, k.material("#b89b6c")));
+      const solute = k.ball([x, y, 0.12], 0.065, soluteMat);
+      // Keep the two quarter points on each side in the dilute bath.
+      if (row !== 2 && row !== 7) extraSolutes.push(solute);
     }
     const gapSolutes = [];
     for (let i = 0; i < 12; i++) {
       const side = i % 2 ? -1 : 1;
       gapSolutes.push(
-        k.ball(
-          [side * 2.05, -1.8 + (i >> 1) * 0.7, 0.4],
-          0.055,
-          k.material("#b89b6c"),
-        ),
+        k.ball([side * 2.05, -1.8 + (i >> 1) * 0.7, 0.4], 0.055, soluteMat),
       );
     }
     gapSolutes.forEach((m) => (m.name = "impermeant bath-gap solute"));
@@ -287,32 +283,33 @@ const process = {
         shrink = loss * (1 - gain),
         sx = 1 - 0.31 * shrink,
         sy = 1 - 0.23 * shrink;
-      protoplast.scale.set(sx, sy, 1 - 0.23 * shrink);
+      protoplast.scale.set(sx, sy, sy);
       const high =
         ease(p, 0.1, 0.18) * (1 - (recover ? ease(p, 0.64, 0.69) : 0));
-      external.forEach((m, i) => (m.visible = i < 8 || high > 0.12));
+      extraSolutes.forEach((m) => (m.visible = high > 0.12));
       // Use the complete outer-head silhouette, including head radius. These
       // raised cut-face markers must stay outside the membrane in section.
       const membraneOuterX = (4.73 / 2 + 0.065 / 2 + 0.021) * sx,
         wallInnerX = 4.9 / 2,
-        gapX = (membraneOuterX + wallInnerX) / 2;
-      gapSolutes.forEach((m, i) => {
-        m.position.x = (i % 2 ? -1 : 1) * gapX;
-        m.visible =
+        gapX = (membraneOuterX + wallInnerX) / 2,
+        showGap =
           shrink > 0.45 &&
           high > 0.12 &&
           wallInnerX - membraneOuterX > 2 * 0.055 + 0.04;
+      gapSolutes.forEach((m, i) => {
+        m.position.x = (i % 2 ? -1 : 1) * gapX;
+        m.visible = showGap;
       });
       const outward = p > 0.18 && p < 0.49,
-        inward = recover && p > 0.68 && p < 0.93;
+        inward = recover && p > 0.68 && p < 0.93,
+        t = outward ? clamp((p - 0.18) / 0.31) : clamp((p - 0.68) / 0.25),
+        lumen = 1.23 * sx;
       water.forEach((m, i) => {
         m.visible = outward || inward;
         const lane = i >> 1;
         const side = i % 2 ? -1 : 1;
-        const t = outward ? clamp((p - 0.18) / 0.31) : clamp((p - 0.68) / 0.25);
         const offset = (((lane * 5) % 9) - 4) / 6;
         const transit = t + offset * t * (1 - t);
-        const lumen = 1.23 * sx;
         const dist = lumen + (3.28 - lumen) * (outward ? transit : 1 - transit);
         const row = side < 0 ? nuclearSideRows[lane] : -1.5 + lane * 0.375;
         m.position.set(side * dist, row * sy, 0.61);

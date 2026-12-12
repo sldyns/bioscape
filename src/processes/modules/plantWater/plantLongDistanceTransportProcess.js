@@ -354,12 +354,13 @@ const process = {
       wetPoints.push(wetPoint(-0.8 + (i / 32) * 1.6).toArray());
     const wetFilm = k.tube(wetPoints, 0.046, k.material("#72a6bc"));
     wetFilm.name = "wet mesophyll wall film";
-    const guardTop = k.ball([3.16, 2.88, 0], [0.32, 0.3, 0.26], wallMat),
-      guardBottom = k.ball([3.16, 1.88, 0], [0.32, 0.3, 0.26], wallMat);
+    const guardTop = k.ball([3.16, 0, 0], [0.32, 0.3, 0.26], wallMat),
+      guardBottom = k.ball([3.16, 0, 0], [0.32, 0.3, 0.26], wallMat);
     guardTop.name = "upper leaf guard cell";
     guardBottom.name = "lower leaf guard cell";
-    k.segment([3.17, 3.48, 0], [3.17, 4.05, 0], 0.08, k.material("#c1c7a8"));
-    k.segment([3.17, 0.74, 0], [3.17, 1.33, 0], 0.08, k.material("#c1c7a8"));
+    const epidermis = k.material("#c1c7a8"),
+      upper = k.mesh(k.cylinder, epidermis, [3.16, 0, 0]),
+      lower = k.mesh(k.cylinder, epidermis, [3.16, 0, 0]);
     const xylem = [],
       xylemMaterial = k.material("#427fa7");
     for (let i = 0; i < 14; i++)
@@ -442,7 +443,7 @@ const process = {
         closure = close ? ease(p, 0.65, 0.85) : 0,
         activity = ease(p, 0.12, 0.32),
         flow = activity * (1 - 0.83 * closure),
-        t = Math.max(0, Math.min(1, (p - 0.65) / 0.2)),
+        t = (p - 0.65) / 0.2,
         integral =
           p <= 0.65
             ? 0
@@ -450,8 +451,14 @@ const process = {
               ? p - 0.75
               : 0.2 * (t * t * t - 0.5 * t * t * t * t),
         distance = 4 * p - (close ? 3.32 * integral : 0);
-      guardTop.position.y = 2.94 - 0.25 * closure;
-      guardBottom.position.y = 1.8 + 0.25 * closure;
+      // Seat both epidermal edges against the guard cells as the pore narrows.
+      const shift = 0.25 * closure;
+      guardTop.position.y = 2.94 - shift;
+      guardBottom.position.y = 1.8 + shift;
+      upper.scale.set(0.08, 0.83 + shift, 0.08);
+      lower.scale.set(0.08, 0.78 + shift, 0.08);
+      upper.position.y = 4.05 - upper.scale.y / 2;
+      lower.position.y = 0.74 + lower.scale.y / 2;
       updateLabelAnchors.forEach((updateAnchor) => updateAnchor());
       const rise = ease(p, 0.28, 0.31),
         uptakeStart = ease(p, 0.43, 0.46);
@@ -471,15 +478,15 @@ const process = {
           uptakeStart * ease(t, 0, 0.045) * (1 - ease(t, 0.95, 1));
       });
       const vaporStart = ease(p, 0.14, 0.18),
-        residual = 1 - ease(closure, 0.35, 0.95);
+        residual = vaporStart * (1 - ease(closure, 0.35, 0.95));
       vapor.forEach((m, i) => {
         const t = (distance + i / 15) % 1;
         vaporPaths[i].getPoint(t, m.position);
         // Smooth density reduction preserves in-flight continuity while the
         // integrated travel distance slows. Endpoint fades also hide recycling.
-        const cohort = i < 3 ? 1 : residual;
+        const cohort = i < 3 ? vaporStart : residual;
         m.material.opacity =
-          vaporStart * cohort * ease(t, 0, 0.045) * (1 - ease(t, 0.92, 1));
+          cohort * ease(t, 0, 0.045) * (1 - ease(t, 0.92, 1));
       });
       group.userData = {
         process: "plantLongDistanceTransport",

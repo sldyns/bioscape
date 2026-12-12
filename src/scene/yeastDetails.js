@@ -16,7 +16,7 @@ import { place, setHit, lipidPatch } from "./specimenGeometry";
 import { rawMitochondrion } from "./mitochondriaDetails";
 import { yeastCorticalER } from "./yeastCorticalER";
 import { splitSection } from "./implicitMembrane";
-import { microbeNucleusPart } from "./parameciumDetails";
+import { yeastNucleusPart } from "./parameciumDetails";
 function retainSurface(mesh, signedDistance) {
   const [inside, outside] = splitSection(mesh.geometry, signedDistance);
   inside.dispose();
@@ -35,7 +35,7 @@ function openJunction(mesh, intoOther, radii) {
     (p) => q.fromArray(p).applyMatrix4(intoOther).divide(scale).lengthSq() - 1,
   );
 }
-function glycan(g, base, id, size = 1) {
+function glycan(g, base, id, size) {
   // Smooth, bounded shape variation keeps each connected glycan distinct.
   const phase = base[0] * 7.31 + base[2] * 5.17 + 0.7;
   const height = 0.845 * (0.91 + 0.09 * Math.sin(phase));
@@ -169,24 +169,33 @@ function wallPatch(includeMannan = true) {
   }
   g.rotation.set(0.3, -0.25, -0.06);
   g.userData.partAnchors = {
-    yeastGlucan: [0.4, -0.12, 0.55],
-    yeastMannan: [-0.5, 0.5, 0.2],
+    yeastGlucan: [0.342, -0.139, 0.634],
+    yeastMannan: [-0.321, 0.477, 0.229],
   };
   return g;
 }
-function bud({ growing = false } = {}) {
+function bud(growing) {
   const g = new T.Group();
   const wall = new T.Group();
+  const wallThickness = growing ? 0.06 : 0.03;
   wall.name = "bud-wall";
-  shell(wall, [0.95, 1.07, 0.83], 0.06, "#cab18a", "yeastBud", {
+  // At the isolated cut, match the inner shells to the two neck bores.
+  shell(wall, [0.95, 1.07, 0.83], wallThickness, "#cab18a", "yeastBud", {
     opacity: 0.65,
   });
   g.add(wall);
   const membrane = new T.Group();
   membrane.name = "bud-membrane";
-  shell(membrane, [0.82, 0.94, 0.7], 0.024, "#9bb9aa", "yeastBud", {
-    opacity: 0.24,
-  });
+  shell(
+    membrane,
+    [0.82, 0.94, 0.7],
+    wallThickness * 0.4,
+    "#9bb9aa",
+    "yeastBud",
+    {
+      opacity: 0.24,
+    },
+  );
   g.add(membrane);
   if (!growing) {
     // The isolated bud ends at an open neck, not a closed sphere with floating rings.
@@ -218,7 +227,7 @@ function bud({ growing = false } = {}) {
         position: [0, -1.13, 0],
       },
     ];
-    g.userData.partAnchors = { yeastSeptum: [0.41, -1.02, 0.2] };
+    g.userData.partAnchors = { yeastSeptum: [0.41, -1.06, 0.275] };
   }
   return g;
 }
@@ -309,7 +318,7 @@ function yeast() {
   g.add(corticalER);
   const b = place(
     g,
-    bud({ growing: true }),
+    bud(true),
     "yeastBud",
     [1.22, 1.58, 0],
     0.68,
@@ -354,7 +363,7 @@ function yeast() {
     yeastMembrane: [-1.4, -0.3, 0.2],
     yeastNucleus: [-0.61, 0.54, 0.5],
     yeastVacuole: [0.6, -0.3, 0.55],
-    yeastMito: [0.05, -1.42, 0.4],
+    yeastMito: [0.073, -1.405, 0.269],
     yeastER: corticalER.userData.partAnchors.yeastER,
     yeastBud: [1.25, 1.92, 0.3],
   };
@@ -436,14 +445,6 @@ export function yeastDetail(id) {
           nucleoli: "yeastNucleolus",
         },
       });
-    case "yeastNuclearEnvelope":
-      return microbeNucleusPart(id, "envelope");
-    case "yeastNuclearPores":
-      return microbeNucleusPart(id, "pores");
-    case "yeastChromatin":
-      return microbeNucleusPart(id, "chromatin");
-    case "yeastNucleolus":
-      return microbeNucleusPart(id, "nucleolus");
     case "yeastVacuole":
       return vesicle(id, "#9ebfc2", { cargo: true });
     case "yeastMito":
@@ -455,6 +456,6 @@ export function yeastDetail(id) {
     case "yeastSeptum":
       return septum();
     default:
-      return null;
+      return yeastNucleusPart(id);
   }
 }

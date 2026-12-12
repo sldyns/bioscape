@@ -5,19 +5,14 @@ export function skeletonNetwork() {
   // Radial microtubules curve behind the nuclear volume, from the centrosomal region.
   for (let i = 0; i < 27; i++) {
     const a = (i / 27) * TAU,
-      end = [Math.cos(a) * 2.66, Math.sin(a) * 2.86, -0.38],
-      left = Math.cos(a) < -0.12;
+      x = Math.cos(a),
+      y = Math.sin(a),
+      offset = 0.25 + 0.75 * Math.abs(x);
     const p = [
-      [0.12 + 0.06 * Math.cos(a), -0.98 + 0.06 * Math.sin(a), 1.08],
-      [
-        left
-          ? -0.3 - 1.0 * (0.25 + 0.75 * Math.abs(Math.cos(a)))
-          : 0.4 + 0.9 * (0.25 + 0.75 * Math.abs(Math.cos(a))),
-        -1.48 + 0.2 * Math.sin(a),
-        0.1,
-      ],
-      [Math.cos(a) * 1.9, Math.sin(a) * 1.96, -1.32],
-      end,
+      [0.12 + 0.06 * x, -0.98 + 0.06 * y, 1.08],
+      [x < -0.12 ? -0.3 - offset : 0.4 + 0.9 * offset, -1.48 + 0.2 * y, 0.1],
+      [x * 1.9, y * 1.96, -1.32],
+      [x * 2.66, y * 2.86, -0.38],
     ];
     tube(g, p, 0.017, "#8caeaa", "microtubules", 96);
   }
@@ -126,7 +121,7 @@ function microtubule() {
         (j - (rows - 1) / 2) * rise + shift,
         -Math.sin(a) * r,
       );
-      m.scale.set(0.097, 0.078, 0.092);
+      m.scale.set(0.097, 0.08, 0.092);
       m.rotation.y = a;
     }
   g.rotation.set(0.78, -0.2, -0.3);
@@ -156,7 +151,7 @@ function actin() {
       (i - 21.5) * 0.11,
       -Math.sin(a) * 0.067,
     );
-    m.scale.set(0.079, 0.114, 0.077);
+    m.scale.set(0.079, 0.124, 0.077);
     m.rotation.y = a;
   }
   g.rotation.set(0.1, 0, -0.38);
@@ -177,12 +172,12 @@ function tetramer() {
         const t = i / 220,
           a = t * TAU * 5 + chain * Math.PI;
         p.push([
-          d * 0.16 - 0.08 + Math.cos(a) * 0.05,
+          d * 0.124 - 0.062 + Math.cos(a) * 0.035,
           direction * ((t - 0.5) * 2.5) + shift,
-          Math.sin(a) * 0.05 * direction,
+          Math.sin(a) * 0.035 * direction,
         ]);
       }
-      tube(g, p, 0.025, d ? "#b9b5ca" : "#969fb9", "intermediateTetramer", 280);
+      tube(g, p, 0.036, d ? "#b9b5ca" : "#969fb9", "intermediateTetramer", 280);
       const start = p[0],
         end = p.at(-1);
       tube(
@@ -215,12 +210,12 @@ function tetramer() {
     {
       zh: "平行双链形成二聚体",
       en: "Parallel chains form a dimer",
-      position: [-0.08, -0.6, 0.08],
+      position: [-0.062, -0.6, 0.04],
     },
     {
       zh: "反向错位配对",
       en: "Antiparallel, staggered pair",
-      position: [0.08, 0.3, 0.08],
+      position: [0.062, 0.3, 0.04],
     },
   ];
   return g;
@@ -235,15 +230,15 @@ function intermediate() {
           a = (bundle / 6) * TAU + t * TAU * 1.3,
           b = (strand / 4) * TAU + t * TAU * 6;
         points.push([
-          Math.cos(a) * 0.155 + Math.cos(b) * 0.034,
+          Math.cos(a) * 0.111 + Math.cos(b) * 0.034,
           (t - 0.5) * 3.2,
-          Math.sin(a) * 0.155 + Math.sin(b) * 0.034,
+          Math.sin(a) * 0.111 + Math.sin(b) * 0.034,
         ]);
       }
       tube(
         g,
         points,
-        0.018,
+        0.023,
         strand % 2 ? "#a7a7bd" : "#c0bacc",
         "intermediateTetramer",
         220,
@@ -254,7 +249,7 @@ function intermediate() {
     {
       zh: "绳索样纤维 · 无整体正负极性",
       en: "Rope-like fiber · No overall polarity",
-      position: [0, 0.3, 0.17],
+      position: [0, 0.3, 0.14],
     },
   ];
   return g;

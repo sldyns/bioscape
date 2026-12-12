@@ -18,22 +18,13 @@ function mesh(g, geo, color, hit, flags = {}) {
   m.castShadow = true;
   m.receiveShadow = true;
   g.add(m);
-  return m;
 }
-function tube(points, r, n = 90) {
-  return new THREE.TubeGeometry(
-    new THREE.CatmullRomCurve3(points),
-    n,
-    r,
-    7,
-    false,
-  );
+function tube(points, r, n) {
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), n, r, 7);
 }
 function combine(g, geos, color, hit, flags) {
-  if (!geos.length) return;
-  const result = mesh(g, mergeGeometries(geos), color, hit, flags);
+  mesh(g, mergeGeometries(geos), color, hit, flags);
   geos.forEach((x) => x.dispose());
-  return result;
 }
 const point = (t, a) =>
   V(Math.sin(t) * Math.cos(a), Math.sin(t) * Math.sin(a), Math.cos(t));
@@ -211,19 +202,17 @@ export function nucleusAssembly() {
   body.position.copy(center);
   body.updateMatrixWorld(true);
   const bins = new Map();
-  body.traverse((o) => {
-    if (!o.isMesh) return;
-    const key = o.material.color.getHexString() + !!o.userData.cap;
-    if (!bins.has(key))
-      bins.set(key, {
-        color: o.material.color,
-        cap: !!o.userData.cap,
-        meshes: [],
-      });
-    bins.get(key).meshes.push(o);
-  });
-  for (const { color, cap, meshes } of bins.values())
-    mesh(g, mergeWorldGeometry(meshes), color, "nucleolus", { cap });
+  for (const m of body.children) {
+    const key = m.material.id + "-" + !!m.userData.cap;
+    if (!bins.has(key)) bins.set(key, []);
+    bins.get(key).push(m);
+  }
+  for (const meshes of bins.values()) {
+    const first = meshes[0];
+    mesh(g, mergeWorldGeometry(meshes), first.material.color, "nucleolus", {
+      cap: !!first.userData.cap,
+    });
+  }
   body.traverse((o) => {
     o.geometry?.dispose();
     o.material?.dispose();
