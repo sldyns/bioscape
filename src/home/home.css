@@ -232,7 +232,7 @@
   position: relative;
   isolation: isolate;
   height: var(--field);
-  margin: 6px -16px;
+  margin: clamp(6px, 4vw - 32px, 24px) -16px;
   align-self: center;
 }
 /* Optical guide behind the transparent specimen. It has no scale units. */
