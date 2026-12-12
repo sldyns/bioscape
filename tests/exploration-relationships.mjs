@@ -55,8 +55,8 @@ try {
     experienceHash,
   } = await import(pathToFileURL(outfile));
   const specializedProcesses = {
-    neuron: ["actionPotential", "synapse"],
-    muscleFibre: ["muscle"],
+    neuron: ["actionPotential", "synapse", "saltatoryConduction"],
+    muscleFibre: ["muscle", "excitationContraction"],
     erythrocyte: ["osmoticBalance"],
   };
   for (const [root, ids] of Object.entries(specializedProcesses))
@@ -98,7 +98,7 @@ try {
     definitionMetadata.map((d) => [d.id, d.controls]),
   );
   const stages = new Map(definitionMetadata.map((d) => [d.id, d.stages]));
-  assert.equal(Object.keys(processCatalog).length, 88);
+  assert.equal(Object.keys(processCatalog).length, 90);
   let rootCases = 0;
   let destinations = 0;
   const rootOnly = [];
@@ -339,13 +339,33 @@ try {
     has("erythrocyte/erythrocyteMembrane", "osmoticBalance")?.entryProgress,
     0.38,
   );
-  for (const path of [
-    "neuron/neuronNucleus",
-    "neuron/neuronMyelin",
-    "neuron/neuronNodes",
-    "muscleFibre/muscleFibreNuclei",
-    "muscleFibre/muscleFibreSarcolemma",
-  ])
+  for (const [part, at] of [
+    ["neuronMyelin", 0],
+    ["neuronAxon", 0.25],
+    ["neuronNodes", 0.4],
+  ]) {
+    assert.equal(
+      has("neuron/" + part, "saltatoryConduction")?.entryProgress,
+      at,
+    );
+    if (part !== "neuronAxon")
+      assert.ok(!has("neuron/" + part, "actionPotential"));
+  }
+  for (const [part, at] of [
+    ["Sarcolemma", 0],
+    ["Triads", 0.16],
+    ["SR", 0.31],
+    ["Sarcomere", 0.47],
+  ]) {
+    assert.equal(
+      has("muscleFibre/muscleFibre" + part, "excitationContraction")
+        ?.entryProgress,
+      at,
+    );
+    if (part !== "Sarcomere")
+      assert.ok(!has("muscleFibre/muscleFibre" + part, "muscle"));
+  }
+  for (const path of ["neuron/neuronNucleus", "muscleFibre/muscleFibreNuclei"])
     assert.deepEqual(
       getProcessesForStructure(path.split("/")),
       [],

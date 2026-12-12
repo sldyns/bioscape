@@ -485,6 +485,35 @@ const relationships = {
       ["membrane/membraneProteins", 0.81],
     ]),
   },
+  saltatoryConduction: {
+    neuron: links(
+      "neuron",
+      [
+        ["neuronMyelin", 0],
+        ["neuronAxon", 0.25],
+        ["neuronNodes", 0.4],
+      ],
+      label(
+        "哺乳动物有髓轴突上相邻郎飞结之间的传导",
+        "Conduction between adjacent nodes of Ranvier on a mammalian myelinated axon",
+      ),
+    ),
+  },
+  excitationContraction: {
+    muscleFibre: links(
+      "muscleFibre",
+      [
+        ["muscleFibreSarcolemma", 0],
+        ["muscleFibreTriads", 0.16],
+        ["muscleFibreSR", 0.31],
+        ["muscleFibreSarcomere", 0.47],
+      ],
+      label(
+        "哺乳动物骨骼肌局部剖面，三联体和肌节分别放大。",
+        "Local cutaways of mammalian skeletal muscle with the triad and sarcomere enlarged separately.",
+      ),
+    ),
+  },
   actionPotential: {
     cell: links(
       "cell",

@@ -5,12 +5,17 @@ import { initialStructureMode } from "../scene/specimenViews.js";
 // scene links) continue through the existing scene parser unchanged.
 export const isHomeHash = (hash) => ["", "#", "#/"].includes(hash);
 
+export const isAtlasHash = (hash) =>
+  typeof hash === "string" && hash.split("?")[0] === "#/atlas";
+export const isIndexHash = (hash) => isHomeHash(hash) || isAtlasHash(hash);
+
 export const RESUME_STORAGE_KEY = "bioscape-last-scene";
 
 // Resume data is an internal fragment, never a URL supplied to location.href.
 export function safeSceneHash(value) {
   return typeof value === "string" &&
     value.length <= 24000 &&
+    !isAtlasHash(value) &&
     /^#\/?[a-zA-Z][a-zA-Z0-9/]*(?:\?[^\s#]*)?$/.test(value)
     ? value
     : null;

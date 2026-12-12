@@ -15,7 +15,7 @@ const matches = (query) =>
 for (const [query, expectedIds] of [
   ["C4", ["c4cam"]],
   ["CO2", ["photorespiration", "c4cam"]],
-  ["Ca2+", ["muscle"]],
+  ["Ca2+", ["muscle", "excitationContraction"]],
   ["Kalanchoe", ["c4cam"]],
   ["  KALANCHOE  ", ["c4cam"]],
   ["Kalanchoe\u0308", ["c4cam"]],

@@ -25,6 +25,7 @@ const componentNames = new Set([
   "ViewerHeading",
   "ShareDialog",
   "HomePage",
+  "AtlasPage",
 ]);
 const globals = [
   "window",
@@ -447,6 +448,23 @@ try {
       assert.equal(f.process().props.processId, "actionPotential");
       assert.equal(f.process().props.initialState.progress, 0.42);
       assert.equal(f.process().props.lang, "en");
+    } finally {
+      f.dispose();
+    }
+  });
+  await test("Atlas navigation keeps filters across the initial listener handshake", () => {
+    const target = "#/atlas?lang=en&topic=neuro&type=process";
+    const f = fixture(api.HomeRouter, a, api);
+    try {
+      f.setLocation(target);
+      f.commit();
+      const atlas = f.nodes().find((node) => node.props.hash === target);
+      assert.equal(atlas?.props.lang, "en");
+      assert.equal(f.location.hash, target);
+      f.setLocation("#/");
+      f.dispatch("popstate");
+      f.commit();
+      assert.equal(f.tree.type?.stubName, "HomePage");
     } finally {
       f.dispose();
     }

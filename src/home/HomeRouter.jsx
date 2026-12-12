@@ -9,6 +9,8 @@ import React, {
 import HomePage from "./HomePage.jsx";
 import {
   isHomeHash,
+  isAtlasHash,
+  isIndexHash,
   RESUME_STORAGE_KEY,
   safeSceneHash,
   exploreSceneHash,
@@ -21,6 +23,8 @@ import { getNode } from "../hierarchy";
 import { processCatalog } from "../processes/catalog";
 import { DEFAULT_COMPARISON_STATE } from "../compare/state.js";
 
+const AtlasPage = lazy(() => import("./AtlasPage.jsx"));
+const currentIndex = () => (isIndexHash(location.hash) ? location.hash : null);
 const App = lazy(() => import("../App.jsx"));
 const stored = (storage, key) => {
   try {
@@ -54,16 +58,25 @@ function describeResume(hash) {
 }
 
 export default function HomeRouter() {
-  const [home, setHome] = useState(() => isHomeHash(location.hash));
+  const [routeHash, setRouteHash] = useState(currentIndex);
+  const home = isHomeHash(routeHash);
+  const atlas = isAtlasHash(routeHash);
+  const atlasLang =
+    atlas && new URLSearchParams(routeHash.split("?")[1]).get("lang");
   const [lang, setLang] = useState(
     () =>
       readSceneState(location.hash)?.lang ||
       (stored("localStorage", "cell-atlas-language") === "en" ? "en" : "zh"),
   );
+  const language = ["zh", "en"].includes(atlasLang) ? atlasLang : lang;
   const [resumeHash, setResumeHash] = useState(() =>
     safeSceneHash(stored("sessionStorage", RESUME_STORAGE_KEY)),
   );
   const historySession = useRef(createSceneHistorySession());
+  const atlasOrigin = historySession.current.origin(
+    location.hash,
+    history.state,
+  );
   const remember = useCallback((hash) => {
     const safe = safeSceneHash(hash);
     if (!safe) return;
@@ -76,8 +89,7 @@ export default function HomeRouter() {
   }, []);
   useEffect(() => {
     const route = () => {
-      const nextHome = isHomeHash(location.hash);
-      setHome(nextHome);
+      setRouteHash(currentIndex());
     };
     window.addEventListener("popstate", route);
     window.addEventListener("hashchange", route);
@@ -88,13 +100,16 @@ export default function HomeRouter() {
     };
   }, []);
   useEffect(() => {
-    if (!home) return;
-    document.documentElement.lang = lang === "en" ? "en" : "zh-CN";
-    document.title =
-      lang === "en"
+    if (!home && !atlas) return;
+    document.documentElement.lang = language === "en" ? "en" : "zh-CN";
+    document.title = atlas
+      ? language === "en"
+        ? "BioScape · Subject atlas"
+        : "BioScape · 分类图鉴"
+      : language === "en"
         ? "BioScape · Explore life in 3D"
         : "BioScape · 探索生命的微观世界";
-  }, [home, lang]);
+  }, [home, atlas, language]);
   const onLangChange = (value) => {
     const next = value === "en" ? "en" : "zh";
     setLang(next);
@@ -102,24 +117,54 @@ export default function HomeRouter() {
       localStorage.setItem("cell-atlas-language", next);
     } catch {}
   };
-  const explore = (hash) => {
-    const destination = exploreSceneHash(hash, lang);
+  const navigateIndex = (hash, replace = false, state = null) => {
+    history[replace ? "replaceState" : "pushState"](state, "", hash);
+    setRouteHash(hash);
+    if (!replace) window.scrollTo({ top: 0, behavior: "instant" });
+  };
+  const explore = (hash, guide = null) => {
+    const destination = exploreSceneHash(hash, language);
     if (!destination) return;
-    history.pushState(null, "", destination);
-    setHome(false);
+    const origin = atlas
+      ? { hash: routeHash, state: history.state, guide }
+      : null;
+    history.pushState(
+      historySession.current.begin(destination, origin),
+      "",
+      destination,
+    );
+    setRouteHash(null);
     window.scrollTo({ top: 0, behavior: "instant" });
   };
   const goHome = (hash) => {
     remember(hash);
-    history.pushState(null, "", "#/");
-    setHome(true);
-    window.scrollTo({ top: 0, behavior: "instant" });
+    const origin = historySession.current.origin(location.hash, history.state);
+    navigateIndex(origin?.hash ?? "#/", false, origin?.state);
   };
+  if (atlas)
+    return (
+      <Suspense
+        fallback={
+          <div className="process-loading" role="status">
+            {language === "en" ? "Loading atlas…" : "正在载入图鉴…"}
+          </div>
+        }
+      >
+        <AtlasPage
+          hash={routeHash}
+          lang={language}
+          onExplore={explore}
+          onNavigate={navigateIndex}
+          onLangChange={onLangChange}
+        />
+      </Suspense>
+    );
   return home ? (
     <HomePage
       lang={lang}
       onLangChange={onLangChange}
       onExplore={explore}
+      onNavigate={navigateIndex}
       onResume={() => explore(resumeSceneHash(resumeHash, lang))}
       resume={describeResume(resumeSceneHash(resumeHash, lang))}
       onCompare={() =>
@@ -138,6 +183,8 @@ export default function HomeRouter() {
     >
       <App
         historySession={historySession.current}
+        fromAtlas={Boolean(atlasOrigin)}
+        guide={atlasOrigin?.guide}
         onHome={goHome}
         onSceneLeave={remember}
       />

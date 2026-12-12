@@ -614,5 +614,19 @@
     "frame": 0.55,
     "source": "/scripts/preview/index.html?process=adenineExchange&frame=0.55&root=cell",
     "image": "/process-thumbnails/rendered/adenineExchange.webp"
+  },
+  {
+    "id": "saltatoryConduction",
+    "root": "neuron",
+    "frame": 0.475,
+    "source": "/scripts/preview/index.html?process=saltatoryConduction&frame=0.475&root=neuron",
+    "image": "/process-thumbnails/rendered/saltatoryConduction.webp"
+  },
+  {
+    "id": "excitationContraction",
+    "root": "muscleFibre",
+    "frame": 0.446,
+    "source": "/scripts/preview/index.html?process=excitationContraction&frame=0.446&root=muscleFibre",
+    "image": "/process-thumbnails/rendered/excitationContraction.webp"
   }
 ]

@@ -172,3 +172,17 @@ assert.equal(values.size, 0, "missing navigation timing falls back to the URL");
 console.log(
   "Reload checkpoint: rapid edits, one-shot restore, entry/link isolation and unavailable storage PASS",
 );
+
+{
+  const session = createSceneHistorySession();
+  const start = { hash: "#/atlas?topic=neuro", guide: [{ kind: "process" }] };
+  const a = session.begin("#/neuron", start);
+  const b = session.begin("#/muscleFibre");
+  const direct = session.begin("#/neuron", null);
+  assert.equal(session.origin("#/neuron", direct), null);
+  assert.equal(session.origin("#/muscleFibre", b), start);
+  session.activate("#/neuron", a);
+  const updated = session.updateHash("#/neuron?s=updated");
+  assert.equal(session.origin("#/neuron?s=updated", updated), start);
+  assert.equal(session.origin("#/neuron", updated), null);
+}

@@ -1,6 +1,6 @@
-import { rootIds } from "./catalog/cellTypes";
-import { children } from "./hierarchy";
-import { processesByRoot, resolveProcess } from "./processes/catalog";
+import { rootIds } from "./catalog/cellTypes.js";
+import { children } from "./hierarchy.js";
+import { processesByRoot, resolveProcess } from "./processes/catalog.js";
 export function parsePath(hash) {
   const values = hash
       .split("?")[0]

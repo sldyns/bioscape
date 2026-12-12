@@ -8,6 +8,9 @@ const nextEntryId = () =>
   globalThis.crypto?.randomUUID?.() || `scene-${Date.now()}-${++entrySequence}`;
 export function createSceneHistorySession(makeId = nextEntryId) {
   const entries = new Map();
+  // The same scene may have been reached from different filtered directories.
+  // Keep navigation context local to that visit, out of shared scene URLs.
+  const origins = new Map();
   let current = null;
   const key = (hash, state) => {
     const meta = state?.bioscape;
@@ -23,9 +26,13 @@ export function createSceneHistorySession(makeId = nextEntryId) {
       current = key(hash, state) || makeId();
       return metadata(hash);
     },
-    begin(hash) {
+    begin(hash, origin = origins.get(current)) {
       current = makeId();
+      if (origin) origins.set(current, origin);
       return metadata(hash);
+    },
+    origin(hash, state) {
+      return origins.get(key(hash, state)) || null;
     },
     remember(snapshot) {
       if (current) entries.set(current, sanitizeSceneState(snapshot));

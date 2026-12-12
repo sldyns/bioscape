@@ -92,6 +92,21 @@ export const homeModels = cellTypes.map(({ id }) => ({
   href: `#/${id}`,
 }));
 
+export const specimenGroups = [
+  {
+    title: bilingual("动物和植物细胞", "Animal & plant cells"),
+    ids: ["cell", "plant"],
+  },
+  {
+    title: bilingual("单细胞生物与病毒", "Single-celled organisms & viruses"),
+    ids: ["bacterium", "yeast", "paramecium", "phage"],
+  },
+  {
+    title: bilingual("动物特化细胞", "Specialized animal cells"),
+    ids: ["erythrocyte", "neuron", "rodPhotoreceptor", "muscleFibre"],
+  },
+];
+
 export const homepageMetrics = {
   modelCount: cellTypes.length,
   structureCount: new Set([
@@ -139,6 +154,7 @@ export const homeProcesses = Object.values(processCatalog).map((entry) => {
     category: entry.category,
     image: entry.renderedThumbnail.replace(/^\//, ""),
     rootId,
+    roots: [rootId, ...supportedRoots.filter((id) => id !== rootId)],
     href: experienceHash([rootId], "process", entry.id),
   };
 });

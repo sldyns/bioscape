@@ -16,7 +16,9 @@ If Studio fails to load, close its error dialog to keep exploring the current sc
 
 ## A place to begin
 
-Ten model types, 191 structures and 88 processes, with Chinese and English throughout. Start with a familiar cell, look inside an organelle, or follow a process one step at a time.
+Explore 12 topics across four chapters, or start with a specimen or process. The bilingual atlas brings together 10 specimens, 191 structures (including the specimens), 90 processes and 19 side-by-side comparisons. Search by English or Chinese name.
+
+In *Nerves & muscles*, compare continuous conduction in an unmyelinated axon with saltatory conduction in a myelinated one. Then look at calcium signals and sliding filaments in skeletal muscle. Choose a suggested step to move between these four examples within the viewer.
 
 <table>
 <tr>

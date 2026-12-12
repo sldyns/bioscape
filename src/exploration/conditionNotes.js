@@ -225,6 +225,12 @@ export const CONDITION_CONTROL_AUDIT = {
       options: ["matched", "unmatched"],
     },
   },
+  saltatoryConduction: {
+    myelin: { default: "intact", options: ["intact", "loss"] },
+  },
+  excitationContraction: {
+    excitation: { default: "pulse", options: ["pulse", "rest"] },
+  },
   actionPotential: {
     stimulus: {
       default: "on",
@@ -1106,6 +1112,32 @@ const rules = [
     title: {
       zh: "呈递继续，TCR 不识别",
       en: "Presentation continues; TCR does not recognize",
+    },
+  },
+  {
+    processId: "saltatoryConduction",
+    when: { myelin: "loss" },
+    kind: "condition",
+    title: {
+      zh: "局部脱髓鞘，传导受阻",
+      en: "Conduction block after focal myelin loss",
+    },
+    body: {
+      zh: "本例中，第一段结间区失去髓鞘后，下一个郎飞结的去极化不足以达到阈值。脱髓鞘也可能只使传导减慢。",
+      en: "Here the first internode loses its myelin and the next node stays below threshold. In other cases, demyelination can slow conduction without blocking it.",
+    },
+  },
+  {
+    processId: "excitationContraction",
+    when: { excitation: "rest" },
+    kind: "reference",
+    title: {
+      zh: "静息时肌节长度保持稳定",
+      en: "Sarcomere length stays steady at rest",
+    },
+    body: {
+      zh: "没有传入的动作电位，横小管膜保持静息，RyR1 不发生图示的同步开放。肌浆游离 Ca²⁺ 维持低水平，细肌丝仍受抑制。",
+      en: "With no incoming action potential, the T-tubule remains at rest and the illustrated burst of RyR1 opening does not occur. Low free calcium in the sarcoplasm keeps thin filaments inhibited.",
     },
   },
   {

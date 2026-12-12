@@ -1,4 +1,10 @@
-import { normalizeSearch } from "../catalog/search.js";
+import {
+  indexSearchText,
+  matchesSearch,
+  normalizeSearch,
+  searchAliases,
+  searchTerms,
+} from "../catalog/search.js";
 import { cellTypes, contextNotes } from "../catalog/cellTypes.js";
 import { getNode, modelNotes } from "../hierarchy.js";
 import { specializedSpecimens, specializedSpecimenIds } from "./specimens.js";
@@ -280,19 +286,27 @@ function indexedEntries() {
   if (!searchIndex) {
     searchIndex = scopedEntries.map((entry) => {
       const names = [entry.zh, entry.en].map(normalizeSearch);
+      const aliases = searchAliases(entry.id);
       const ancestors = entry.trail.flatMap((id) => {
         const parent = entryById.get(id);
-        return [parent.zh, parent.en];
+        return [parent.zh, parent.en, searchAliases(id)];
       });
       return {
         entry,
         names,
         words: names.join(" ").split(/[^\p{L}\p{N}]+/u),
-        text: [...names, ...ancestors.map(normalizeSearch)].join(" "),
+        aliases: normalizeSearch(aliases).split(/\s+/),
+        index: indexSearchText(...names, aliases, ...ancestors),
       };
     });
   }
   return searchIndex;
+}
+
+// Keep the shared "specialized" picker group and allow the atlas to scope it
+// to a particular specimen without losing that specimen's child structures.
+function inGroup(entry, group) {
+  return entry.rootId === group || (entry.trail[0] ?? entry.id) === group;
 }
 
 // A named structure ranks ahead of its descendants. Keep each specimen's own
@@ -301,20 +315,18 @@ export function searchComparisonEntries(query = "", group = "") {
   const phrase = normalizeSearch(query).replace(/\s+/g, " ");
   if (!phrase) {
     return scopedEntries.filter((entry) =>
-      group ? entry.rootId === group : !entry.trail.length,
+      group ? inGroup(entry, group) : !entry.trail.length,
     );
   }
-  const terms = phrase.split(/\s+/);
+  const terms = searchTerms(phrase);
   const results = [];
-  for (const { entry, names, words, text } of indexedEntries()) {
-    if (
-      (group && entry.rootId !== group) ||
-      !terms.every((term) => text.includes(term))
-    )
+  for (const { entry, names, words, aliases, index } of indexedEntries()) {
+    if ((group && !inGroup(entry, group)) || !matchesSearch(index, terms))
       continue;
-    let rank = names.includes(phrase) ? 20 : 0;
+    let rank = names.includes(phrase) ? 20 : aliases.includes(phrase) ? 10 : 0;
     for (const term of terms) {
-      if (words.includes(term)) rank += 4;
+      if (words.includes(term)) rank += 6;
+      else if (aliases.includes(term)) rank += 3;
       else if (names.some((name) => name.includes(term))) rank += 2;
     }
     results.push({ entry, rank });

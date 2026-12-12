@@ -21,6 +21,8 @@ try {
     "tests/home-catalog.mjs",
     "tests/startup-catalog.mjs",
     "tests/home-navigation.mjs",
+    "tests/atlas-directory.mjs",
+    "tests/discovery-search.mjs",
     "tests/home-search.mjs",
     "tests/exploration-state.mjs",
     "tests/history-session.mjs",

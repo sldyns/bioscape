@@ -39,6 +39,36 @@ export const entries = [
     thumbnail: "/process-thumbnails/muscle.svg",
   },
   {
+    id: "saltatoryConduction",
+    module: "./modules/neurons/saltatoryConductionProcess.js",
+    roots: ["neuron"],
+    title: { zh: "跳跃式传导", en: "Saltatory conduction" },
+    summary: {
+      zh: "沿有髓轴突观察局部电流如何使下一个郎飞结达到阈值。",
+      en: "Follow local current along a myelinated axon as it brings the next node of Ranvier to threshold.",
+    },
+    color: "#7d91b3",
+    category: "signaling",
+    thumbnail: "/process-thumbnails/saltatoryConduction.svg",
+  },
+  {
+    id: "excitationContraction",
+    module: "./modules/neurons/excitationContractionProcess.js",
+    roots: ["muscleFibre"],
+    title: {
+      zh: "骨骼肌兴奋–收缩耦联",
+      en: "Skeletal muscle excitation–contraction coupling",
+    },
+    summary: {
+      zh: "动作电位沿横小管深入肌纤维，肌浆网释放和回收 Ca²⁺，调节肌节收缩与舒张。",
+      en: "An action potential enters the T-tubule. Calcium release and uptake by the sarcoplasmic reticulum regulate contraction and relaxation.",
+    },
+    color: "#8ea9a1",
+    category: "signaling",
+    thumbnail: "/process-thumbnails/excitationContraction.svg",
+  },
+
+  {
     id: "ciliaryMotion",
     module: "./modules/neurons/ciliaryMotionProcess.js",
     roots: ["paramecium"],

@@ -10,6 +10,7 @@ import React, {
 import {
   Box,
   ChevronDown,
+  ChevronRight,
   Columns2,
   Focus,
   Layers3,
@@ -21,37 +22,42 @@ import { project } from "../project.js";
 import {
   homepageMetrics,
   homeModels,
+  specimenGroups,
   homeProcessCategories,
   homeProcesses,
   featuredProcessIds,
 } from "./catalog.js";
+import { chapters } from "./topics.js";
 import HeroScene from "./HeroScene.jsx";
 import ProcessCard from "./ProcessCard.jsx";
-import { normalizeHomeSearch } from "./search.js";
+import { searchProcess, normalizeHomeSearch } from "./search.js";
 import { exploreSceneHash } from "./routes.js";
 import "./home.css";
 
 const ProjectDialog = lazy(() => import("../components/ProjectDialog.jsx"));
 const StructureMatches = lazy(() => import("./StructureMatches.jsx"));
 
-const processSearchText = new Map(
-  homeProcesses.map((entry) => [
-    entry.id,
-    normalizeHomeSearch(
-      `${entry.title.zh} ${entry.title.en} ${entry.summary.zh} ${entry.summary.en}`,
-    ),
-  ]),
-);
-
 export default function HomePage({
   lang,
   onLangChange,
   onExplore,
+  onNavigate,
   onResume,
   resume,
   onCompare,
 }) {
   const t = (zh, en) => (lang === "en" ? en : zh);
+  const [section, setSection] = useState("topics");
+  const sections = [
+    ["topics", t("主题", "Topics")],
+    ["models", t("标本", "Specimens")],
+    ["processes", t("生命过程", "Processes")],
+    ["ways", t("探索工具", "Tools")],
+  ];
+  function browse(id) {
+    setSection(id);
+    jump("home-directory");
+  }
   const [specimenId, setSpecimenId] = useState("cell");
   const specimen = homeModels.find((model) => model.id === specimenId);
   const [category, setCategory] = useState("featured");
@@ -61,21 +67,20 @@ export default function HomePage({
   const structureTerm = normalizeHomeSearch(structureQuery);
   const [activePreview, setActivePreview] = useState(null);
   const [projectPage, setProjectPage] = useState(null);
-  useEffect(() => setActivePreview(null), [category, query]);
+  useEffect(() => setActivePreview(null), [category, query, section]);
   const searchRef = useRef(null);
   const filtered = useMemo(() => {
     const normalized = normalizeHomeSearch(query);
     return homeProcesses
+      .map((entry) => searchProcess(entry, query))
       .filter((entry) => {
+        if (!entry) return false;
         const matchesCategory =
           category === "all" ||
           category === "featured" ||
           entry.category === category;
-        const matchesQuery =
-          !normalized || processSearchText.get(entry.id).includes(normalized);
         return (
           matchesCategory &&
-          matchesQuery &&
           (category !== "featured" ||
             normalized ||
             featuredProcessIds.includes(entry.id))
@@ -87,6 +92,15 @@ export default function HomePage({
           : 0,
       );
   }, [category, query]);
+  const processSections =
+    category === "all" || (category === "featured" && query.trim())
+      ? homeProcessCategories
+          .map((group) => ({
+            ...group,
+            entries: filtered.filter((entry) => entry.category === group.id),
+          }))
+          .filter((group) => group.entries.length)
+      : [{ id: category, entries: filtered }];
   function jump(id) {
     const target = document.getElementById(id);
     target?.scrollIntoView({
@@ -110,10 +124,12 @@ export default function HomePage({
     if (action) action();
     else onExplore(href);
   }
-  function allProcesses() {
-    setCategory("all");
-    setQuery("");
-    jump("home-processes");
+  function atlasLink(params = "") {
+    const href = "#/atlas?lang=" + lang + params;
+    return {
+      href,
+      onClick: (event) => follow(event, href, () => onNavigate(href)),
+    };
   }
   const categories = [
     { id: "featured", title: { zh: "精选", en: "Featured" } },
@@ -153,13 +169,14 @@ export default function HomePage({
           className="home-nav"
           aria-label={t("主页导航", "Homepage navigation")}
         >
-          <button onClick={() => jump("home-models")}>
-            {t("模型图鉴", "Models")}
+          <a {...atlasLink()}>{t("分类图鉴", "Atlas")}</a>
+          <button onClick={() => browse("models")}>
+            {t("标本", "Models")}
           </button>
-          <button onClick={() => jump("home-processes")}>
+          <button onClick={() => browse("processes")}>
             {t("生命过程", "Processes")}
           </button>
-          <button onClick={() => jump("home-ways")}>
+          <button onClick={() => browse("ways")}>
             {t("探索工具", "Exploration tools")}
           </button>
         </nav>
@@ -212,12 +229,10 @@ export default function HomePage({
                     `Explore the ${specimen.title.en.toLowerCase()}`,
                   )}
                 </a>
-                <button
-                  className="home-secondary"
-                  onClick={() => jump("home-processes")}
-                >
-                  {t("浏览生命过程", "Browse processes")}
-                </button>
+                <a className="home-secondary" {...atlasLink()}>
+                  {t("按主题浏览", "Browse by topic")}
+                  <ChevronRight size={16} aria-hidden="true" />
+                </a>
               </div>
               {resume && (
                 <a
@@ -234,15 +249,30 @@ export default function HomePage({
                 aria-label={t("图鉴内容", "Atlas contents")}
               >
                 <div>
-                  <dt>{t("模型", "Models")}</dt>
+                  <dt>
+                    <a {...atlasLink("&topic=specimens&type=structure")}>
+                      {" "}
+                      {t("模型", "Models")}
+                    </a>
+                  </dt>
                   <dd>{homepageMetrics.modelCount}</dd>
                 </div>
                 <div>
-                  <dt>{t("结构", "Structures")}</dt>
+                  <dt>
+                    <a {...atlasLink("&type=structure")}>
+                      {" "}
+                      {t("结构", "Structures")}
+                    </a>
+                  </dt>
                   <dd>{homepageMetrics.structureCount}</dd>
                 </div>
                 <div>
-                  <dt>{t("生命过程", "Processes")}</dt>
+                  <dt>
+                    <a {...atlasLink("&type=process")}>
+                      {" "}
+                      {t("生命过程", "Processes")}
+                    </a>
+                  </dt>
                   <dd>{homepageMetrics.processCount}</dd>
                 </div>
               </dl>
@@ -256,265 +286,305 @@ export default function HomePage({
           </div>
         </section>
         <section
-          id="home-models"
-          className="home-section home-container"
+          className="home-container home-section"
+          id="home-directory"
+          aria-label={t("浏览图鉴", "Browse the atlas")}
           tabIndex={-1}
-          aria-labelledby="home-models-title"
         >
-          <div className="home-section-heading home-model-heading">
-            <div>
-              <h2 id="home-models-title">
-                {t("模型图鉴", "The specimen collection")}
-              </h2>
-            </div>
-            <div className="home-search">
-              <Search size={16} aria-hidden="true" />
-              <input
-                ref={structureSearch}
-                type="search"
-                value={structureQuery}
-                placeholder={t(
-                  "搜索标本或内部结构",
-                  "Search specimens or structures",
-                )}
-                aria-label={t(
-                  "搜索标本或内部结构",
-                  "Search specimens or structures",
-                )}
-                onChange={(event) => setStructureQuery(event.target.value)}
-              />
-              {structureQuery && (
+          <div className="home-directory-bar">
+            <div role="group" aria-label={t("浏览方式", "Browse by")}>
+              {sections.map(([id, name]) => (
                 <button
-                  type="button"
-                  aria-label={t("清除结构搜索", "Clear structure search")}
-                  onClick={() => {
-                    setStructureQuery("");
-                    structureSearch.current.focus();
-                  }}
+                  key={id}
+                  aria-pressed={section === id}
+                  onClick={() => setSection(id)}
                 >
-                  <X size={15} />
+                  {name}
                 </button>
-              )}
+              ))}
             </div>
+            <a {...atlasLink()}>
+              {t("完整图鉴", "Full atlas")}
+              <ChevronRight size={15} />
+            </a>
           </div>
-          {structureTerm ? (
-            <Suspense
-              fallback={
-                <p role="status">
-                  {t("正在读取结构目录…", "Loading structures…")}
-                </p>
-              }
-            >
-              <StructureMatches
-                key={structureTerm}
-                query={structureTerm}
-                lang={lang}
-                follow={follow}
-              />
-            </Suspense>
-          ) : (
-            <div className="home-model-grid">
-              {homeModels.map((model) => (
-                <a
-                  className={`home-model-card is-${model.id}`}
-                  href={exploreSceneHash(model.href, lang)}
-                  key={model.id}
-                  onClick={(event) => follow(event, model.href)}
-                >
-                  <div className="home-model-media">
-                    <CatalogImage
-                      src={assetUrl(model.image)}
-                      alt=""
-                      width="1000"
-                      height="1000"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                  </div>
-                  <div className="home-model-info">
-                    <span className="home-model-type">
-                      {model.eyebrow[lang]}
-                    </span>
-                    <h3>{model.title[lang]}</h3>
-                    <p>{model.description[lang]}</p>
-                  </div>
-                </a>
+          {section === "topics" && (
+            <div className="home-chapters">
+              {chapters.map((chapter, i) => (
+                <section className="home-chapter" key={chapter.title.en}>
+                  <CatalogImage src={assetUrl(chapter.image)} />
+                  <h2>
+                    <span aria-hidden="true">0{i + 1}</span>
+                    {chapter.title[lang]}
+                  </h2>
+                  {chapter.topics.map((topic) => (
+                    <a key={topic.id} {...atlasLink("&topic=" + topic.id)}>
+                      {topic.title[lang]}
+                      <ChevronRight size={15} aria-hidden="true" />
+                    </a>
+                  ))}
+                </section>
               ))}
             </div>
           )}
-        </section>
-        <section className="home-process-section">
-          <div
-            id="home-processes"
-            className="home-section home-container"
-            tabIndex={-1}
-            aria-labelledby="home-processes-title"
-          >
-            <div className="home-section-heading">
-              <div>
-                <h2 id="home-processes-title">
-                  {t("生命过程", "Biological processes")}
-                </h2>
+          {section === "models" && (
+            <>
+              <div className="home-section-heading home-model-heading">
+                <h2>{t("标本与内部结构", "Specimens & structures")}</h2>
+                <div className="home-search">
+                  <Search size={16} aria-hidden="true" />
+                  <input
+                    ref={structureSearch}
+                    type="search"
+                    value={structureQuery}
+                    placeholder={t(
+                      "搜索标本或内部结构",
+                      "Search specimens or structures",
+                    )}
+                    aria-label={t(
+                      "搜索标本或内部结构",
+                      "Search specimens or structures",
+                    )}
+                    onChange={(event) => setStructureQuery(event.target.value)}
+                  />
+                  {structureQuery && (
+                    <button
+                      type="button"
+                      aria-label={t("清除结构搜索", "Clear structure search")}
+                      onClick={() => {
+                        setStructureQuery("");
+                        structureSearch.current.focus();
+                      }}
+                    >
+                      <X size={15} />
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-            <div className="home-process-tools">
-              <div
-                className="home-process-tabs"
-                role="group"
-                aria-label={t("过程分类", "Process categories")}
-              >
-                {categories.map((item) => (
-                  <button
-                    key={item.id}
-                    aria-pressed={category === item.id}
-                    onClick={() => setCategory(item.id)}
-                  >
-                    {item.title[lang]}
-                  </button>
-                ))}
+              {structureTerm ? (
+                <Suspense
+                  fallback={
+                    <p role="status">
+                      {t("正在读取结构目录…", "Loading structures…")}
+                    </p>
+                  }
+                >
+                  <StructureMatches
+                    key={structureTerm}
+                    query={structureTerm}
+                    lang={lang}
+                    follow={follow}
+                  />
+                </Suspense>
+              ) : (
+                specimenGroups.map((group) => (
+                  <section key={group.title.en} className="home-subgroup">
+                    <h2>{group.title[lang]}</h2>
+                    <div className="home-model-grid">
+                      {homeModels
+                        .filter((model) => group.ids.includes(model.id))
+                        .map((model) => (
+                          <article key={model.id}>
+                            <a
+                              className={`home-model-card is-${model.id}`}
+                              href={exploreSceneHash(model.href, lang)}
+                              onClick={(event) => follow(event, model.href)}
+                            >
+                              <div className="home-model-media">
+                                <CatalogImage
+                                  src={assetUrl(model.image)}
+                                  alt=""
+                                  width="1000"
+                                  height="1000"
+                                  loading="lazy"
+                                  decoding="async"
+                                />
+                              </div>
+                              <div className="home-model-info">
+                                <span className="home-model-type">
+                                  {model.eyebrow[lang]}
+                                </span>
+                                <h3>{model.title[lang]}</h3>
+                                <p>{model.description[lang]}</p>
+                              </div>
+                            </a>
+                            <a
+                              className="home-model-context"
+                              {...atlasLink("&root=" + model.id)}
+                            >
+                              {t(
+                                "查看相关结构与过程",
+                                "Browse related entries",
+                              )}
+                              <ChevronRight size={14} aria-hidden="true" />
+                            </a>
+                          </article>
+                        ))}
+                    </div>
+                  </section>
+                ))
+              )}
+            </>
+          )}
+          {section === "processes" && (
+            <div className="home-process-section">
+              <div className="home-process-tools">
+                <div
+                  className="home-process-tabs"
+                  role="group"
+                  aria-label={t("过程分类", "Process categories")}
+                >
+                  {categories.map((item) => (
+                    <button
+                      key={item.id}
+                      aria-pressed={category === item.id}
+                      onClick={() => setCategory(item.id)}
+                    >
+                      {item.title[lang]}
+                    </button>
+                  ))}
+                </div>
+                <div className="home-search">
+                  <Search size={16} />
+                  <input
+                    ref={searchRef}
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder={t("寻找一个过程…", "Find a process…")}
+                    aria-label={t(
+                      "搜索生命过程",
+                      "Search biological processes",
+                    )}
+                  />
+                  {query && (
+                    <button
+                      aria-label={t("清除搜索", "Clear search")}
+                      onClick={() => {
+                        setQuery("");
+                        searchRef.current?.focus();
+                      }}
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="home-search">
-                <Search size={16} />
-                <input
-                  ref={searchRef}
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder={t("寻找一个过程…", "Find a process…")}
-                  aria-label={t("搜索生命过程", "Search biological processes")}
-                />
-                {query && (
+              <p className="home-results-count" role="status">
+                {query.trim()
+                  ? t(
+                      `找到 ${filtered.length} 个相关过程`,
+                      `${filtered.length} matching processes`,
+                    )
+                  : category === "featured"
+                    ? ""
+                    : t(
+                        `${filtered.length} 个过程`,
+                        `${filtered.length} processes`,
+                      )}
+              </p>
+              {processSections.map((group) => (
+                <div className="home-subgroup" key={group.id}>
+                  {group.title && <h2>{group.title[lang]}</h2>}
+                  <div className="home-process-grid">
+                    {group.entries.map((entry) => (
+                      <ProcessCard
+                        key={entry.id}
+                        entry={entry}
+                        lang={lang}
+                        active={activePreview === entry.id}
+                        onActivate={setActivePreview}
+                        onDeactivate={() =>
+                          setActivePreview((current) =>
+                            current === entry.id ? null : current,
+                          )
+                        }
+                        onFollow={follow}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
+              {!filtered.length && (
+                <div className="home-empty">
+                  <Search size={26} />
+                  <h3>{t("还没有找到这个过程", "No matching process yet")}</h3>
+                  <p>
+                    {t(
+                      "换个关键词，或查看全部分类",
+                      "Try another keyword or browse every category.",
+                    )}
+                  </p>
                   <button
-                    aria-label={t("清除搜索", "Clear search")}
                     onClick={() => {
+                      setCategory("all");
                       setQuery("");
                       searchRef.current?.focus();
                     }}
                   >
-                    <X size={14} />
+                    {t("查看全部过程", "View all processes")}
                   </button>
-                )}
-              </div>
-            </div>
-            <p className="home-results-count" role="status">
-              {query.trim()
-                ? t(
-                    `找到 ${filtered.length} 个相关过程`,
-                    `${filtered.length} matching processes`,
-                  )
-                : category === "featured"
-                  ? ""
-                  : t(
-                      `${filtered.length} 个过程`,
-                      `${filtered.length} processes`,
-                    )}
-            </p>
-            <div className="home-process-grid">
-              {filtered.map((entry) => (
-                <ProcessCard
-                  key={entry.id}
-                  entry={entry}
-                  lang={lang}
-                  active={activePreview === entry.id}
-                  onActivate={setActivePreview}
-                  onDeactivate={() =>
-                    setActivePreview((current) =>
-                      current === entry.id ? null : current,
-                    )
-                  }
-                  onFollow={follow}
-                />
-              ))}
-            </div>
-            {!filtered.length && (
-              <div className="home-empty">
-                <Search size={26} />
-                <h3>{t("还没有找到这个过程", "No matching process yet")}</h3>
-                <p>
+                </div>
+              )}
+              {category === "featured" && !query.trim() && (
+                <a className="home-browse-all" {...atlasLink("&type=process")}>
                   {t(
-                    "换个关键词，或查看全部分类",
-                    "Try another keyword or browse every category.",
+                    `浏览全部 ${homepageMetrics.processCount} 个过程`,
+                    `Browse all ${homepageMetrics.processCount} processes`,
                   )}
-                </p>
+                </a>
+              )}
+              {category !== "featured" && !query.trim() && (
                 <button
+                  className="home-browse-all"
                   onClick={() => {
-                    setCategory("all");
-                    setQuery("");
-                    searchRef.current?.focus();
+                    setCategory("featured");
+                    browse("processes");
                   }}
                 >
-                  {t("查看全部过程", "View all processes")}
+                  {t("收起，回到精选", "Back to featured processes")}
+                  <ChevronDown size={16} className="is-up" />
                 </button>
-              </div>
-            )}
-            {category === "featured" && !query.trim() && (
-              <button className="home-browse-all" onClick={allProcesses}>
-                {t(
-                  `浏览全部 ${homepageMetrics.processCount} 个过程`,
-                  `Browse all ${homepageMetrics.processCount} processes`,
-                )}
-              </button>
-            )}
-            {category !== "featured" && !query.trim() && (
-              <button
-                className="home-browse-all"
-                onClick={() => {
-                  setCategory("featured");
-                  jump("home-processes");
-                }}
-              >
-                {t("收起，回到精选", "Back to featured processes")}
-                <ChevronDown size={16} className="is-up" />
-              </button>
-            )}
-          </div>
-        </section>
-        <section
-          id="home-ways"
-          className="home-section home-container home-ways"
-          tabIndex={-1}
-          aria-labelledby="home-ways-title"
-        >
-          <div className="home-section-heading">
-            <div>
-              <h2 id="home-ways-title">{t("探索工具", "Exploration tools")}</h2>
+              )}
             </div>
-          </div>
-          <div className="home-ways-grid">
-            <a
-              className="home-way"
-              href={exploreSceneHash("#/cell", lang)}
-              onClick={(event) => follow(event, "#/cell")}
-            >
-              <div className="home-way-icon">
-                <Layers3 size={25} />
-              </div>
-              <h3>{t("深入结构", "Look inside")}</h3>
-              <p>{t("旋转、剖视、拆解", "Rotate. Cut away. Take apart.")}</p>
-            </a>
-            <button className="home-way" onClick={onCompare}>
-              <div className="home-way-icon">
-                <Columns2 size={25} />
-              </div>
-              <h3>{t("并排比较", "Compare")}</h3>
-              <p>{t("两个模型，同屏观察", "Two models, side by side.")}</p>
-            </button>
-            <a
-              className="home-way"
-              href={exploreSceneHash("#/neuron", lang)}
-              onClick={(event) => follow(event, "#/neuron")}
-            >
-              <div className="home-way-icon">
-                <Focus size={25} />
-              </div>
-              <h3>{t("影像创作", "Create")}</h3>
-              <p>
-                {t(
-                  "在模型中创作图片与短片",
-                  "Open a model. Make images and films.",
-                )}
-              </p>
-            </a>
-          </div>
+          )}
+          {section === "ways" && (
+            <div className="home-ways-grid">
+              <a
+                className="home-way"
+                href={exploreSceneHash("#/cell", lang)}
+                onClick={(event) => follow(event, "#/cell")}
+              >
+                <div className="home-way-icon">
+                  <Layers3 size={25} />
+                </div>
+                <h3>{t("深入结构", "Look inside")}</h3>
+                <p>{t("旋转、剖视、拆解", "Rotate. Cut away. Take apart.")}</p>
+              </a>
+              <button className="home-way" onClick={onCompare}>
+                <div className="home-way-icon">
+                  <Columns2 size={25} />
+                </div>
+                <h3>{t("并排比较", "Compare")}</h3>
+                <p>{t("两个模型，同屏观察", "Two models, side by side.")}</p>
+              </button>
+              <a
+                className="home-way"
+                href={exploreSceneHash("#/neuron", lang)}
+                onClick={(event) => follow(event, "#/neuron")}
+              >
+                <div className="home-way-icon">
+                  <Focus size={25} />
+                </div>
+                <h3>{t("影像创作", "Create")}</h3>
+                <p>
+                  {t(
+                    "在模型中创作图片与短片",
+                    "Open a model. Make images and films.",
+                  )}
+                </p>
+              </a>
+            </div>
+          )}
         </section>
       </main>
       <footer className="home-footer home-container">

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import {
   isHomeHash,
+  isAtlasHash,
+  isIndexHash,
   safeSceneHash,
   exploreSceneHash,
   resumeSceneHash,
@@ -216,3 +218,16 @@ assert.equal(
 console.log(
   "Homepage routing, portable resume state, deployment bases and per-entry history passed.",
 );
+
+for (const hash of [
+  "#/atlas",
+  "#/atlas?topic=genome&lang=zh",
+  "#/atlas?q=neuron",
+]) {
+  assert.equal(isAtlasHash(hash), true);
+  assert.equal(isIndexHash(hash), true);
+  assert.equal(safeSceneHash(hash), null);
+  assert.equal(resumeSceneHash(hash, "en"), null);
+}
+assert.equal(isAtlasHash("#/atlasX"), false);
+assert.equal(isAtlasHash("#/cell?topic=atlas"), false);

@@ -1,6 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./processes.css";
 import { ChevronRight, ArrowUpRight } from "lucide-react";
+import {
+  indexSearchText,
+  matchesSearch,
+  searchAliases,
+  searchTerms,
+} from "../catalog/search.js";
 import { getNode } from "../hierarchy";
 import { assetUrl } from "../assetUrl.js";
 import { processCatalog, processesByRoot, processCategories } from "./catalog";
@@ -37,18 +43,37 @@ export default function ProcessDirectory({
     setFilters(next);
     onFiltersChange?.(next);
   };
-  const visibleEntries = useMemo(
-    () =>
-      entries.filter((id) => {
-        const entry = processCatalog[id];
-        return (
-          (category === "all" || entry.category === category) &&
-          `${entry.title.zh} ${entry.title.en} ${entry.summary.zh} ${entry.summary.en}`
-            .toLocaleLowerCase()
-            .includes(query.trim().toLocaleLowerCase())
-        );
+  const searchIndex = useMemo(() => {
+    const root = [
+      getNode(rootId, "zh").name,
+      getNode(rootId, "en").name,
+      searchAliases(rootId),
+    ];
+    return new Map(
+      entries.map((id) => {
+        const { title, summary, category } = processCatalog[id];
+        const group = processCategories[category];
+        return [
+          id,
+          indexSearchText(
+            title.zh,
+            title.en,
+            summary.zh,
+            summary.en,
+            searchAliases(id),
+            group.zh,
+            group.en,
+            ...root,
+          ),
+        ];
       }),
-    [entries, query, category],
+    );
+  }, [rootId, entries]);
+  const terms = searchTerms(query);
+  const visibleEntries = entries.filter(
+    (id) =>
+      (category === "all" || processCatalog[id].category === category) &&
+      matchesSearch(searchIndex.get(id), terms),
   );
   useEffect(() => {
     if (restoreFocus?.current) {

@@ -295,7 +295,23 @@ function measure(def, root, subject, lib) {
           evidence: "endpoint",
           intervalSignal: result.evidence,
         });
-      } else entries.push(result);
+      } else {
+        // A medoid can miss the brief T-tubule excitation, cross-bridge
+        // stroke and second pump transit. Keep these reviewed samples within
+        // the same seven candidates and record the automatic pick as well.
+        const teachingFrame =
+          def.id === "excitationContraction"
+            ? { 1: 62, 3: 62, 4: 50 }[i]
+            : undefined;
+        if (teachingFrame) {
+          assert(percentages.includes(teachingFrame));
+          entries.push({
+            pct: teachingFrame,
+            evidence: "teaching",
+            automatic: result.pct,
+          });
+        } else entries.push(result);
+      }
     }
   } finally {
     lib.disposeScene(model.group, model.materials ?? []);
@@ -342,6 +358,13 @@ function measure(def, root, subject, lib) {
         bounds: def.stages.map((s) => s.at),
         stagePercent: pct,
         evidence: measured.map((v) => v.evidence),
+        ...(measured.some((item) => item.automatic)
+          ? {
+              automaticStagePercent: measured.map(
+                (item) => item.automatic ?? item.pct,
+              ),
+            }
+          : {}),
         lastIntervalSignal: measured.at(-1).intervalSignal,
       });
       global.gc?.();
@@ -406,7 +429,7 @@ function measure(def, root, subject, lib) {
     summary,
     candidates: percentages,
     method:
-      "Medoid of seven symmetric internal samples. Physical active label-set/text differences and camera-scaled 3D displacement use weight 2. Material-visible, sparse rendered vertex/instance, appearance and draw-span features use weight 1. Channels normalized inside each stage. Equal costs prefer the midpoint. Last stage uses actual t=1. Active visibility is a model property independent of viewport occlusion.",
+      "Medoid of seven symmetric internal samples. Physical active label-set/text differences and camera-scaled 3D displacement use weight 2. Material-visible, sparse rendered vertex/instance, appearance and draw-span features use weight 1. Channels normalized inside each stage. Equal costs prefer the midpoint. Teaching frames select a reviewed candidate for a brief event and retain the automatic result in the report. Last stage uses actual t=1. Active visibility is a model property independent of viewport occlusion.",
     routes,
   };
   if (process.argv.includes("--check")) {

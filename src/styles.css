@@ -1349,6 +1349,21 @@ canvas:focus-visible ~ .scene-keyboard-hint {
   font-size: 12px;
   color: #82828c;
 }
+.cell-type-switch button.guide-step,
+.cell-type-switch button.guide-exit {
+  min-width: 0;
+  padding-inline: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.cell-type-switch .guide-step span {
+  margin-right: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.cell-type-switch button.guide-exit {
+  color: var(--accent);
+  margin-left: 6px;
+}
 .cell-type-switch button[aria-pressed="true"] {
   background: #eaf2fc;
   color: var(--accent);

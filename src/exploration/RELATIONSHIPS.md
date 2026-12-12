@@ -35,14 +35,16 @@ directory without redirecting navigation through `cell`.
 | Root          | Process           | Specific structure destinations and stage anchors                                                                                                                                                               |
 | ------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `neuron`      | `actionPotential` | `neuronAxon` at 0.42, regeneration in adjacent membrane. A root-specific introduction states that the process shows continuous conduction in an unmyelinated axon, while the structural specimen is myelinated. |
+| `neuron`      | `saltatoryConduction` | `neuronMyelin` at 0, `neuronAxon` at 0.25 and `neuronNodes` at 0.40. The focal myelin loss example illustrates one possible conduction block. |
 | `neuron`      | `synapse`         | `neuronTerminals` at 0.38, release; `neuronDendrites` at 0.56, postsynaptic AMPA response. The context introduces the partner neuron and astrocyte and limits the example to a glutamatergic synapse.           |
+| `muscleFibre` | `excitationContraction` | `muscleFibreSarcolemma` at 0, `muscleFibreTriads` at 0.16, `muscleFibreSR` at 0.31 and `muscleFibreSarcomere` at 0.47. The triad and sarcomere are enlarged separately. |
 | `muscleFibre` | `muscle`          | `muscleFibreSarcomere` at 0, resting sarcomere; `muscleFibreMyofibrils` at 0.43, the power stroke and sarcomere shortening.                                                                                     |
 | `erythrocyte` | `osmoticBalance`  | `erythrocyteMembrane` at 0.38, net water movement; `erythrocyteCytosol` at 0.18, exchange with the intracellular solution. The existing process explicitly models a mature mammalian red cell.                  |
 
-Neither neuronal process models nuclear events, myelination or saltatory
-conduction; there are no links from the neuron nucleus, myelin or nodes of
-Ranvier. The muscle process omits membrane excitation and nuclear regulation,
-so it does not link to the sarcolemma or peripheral myonuclei. Mature
+Only the saltatory example links to myelin and nodes. The sliding-filament
+example remains specific to contraction. Membrane excitation is covered by
+the separate coupling example. None of these examples depict nuclear
+regulation, so the neuronal and muscle nuclei have no links here. Mature
 erythrocytes receive only the osmotic-response process: no transcription,
 mitochondrial respiration or precursor differentiation is attached to them.
 
@@ -86,6 +88,6 @@ process definitions, inverse discovery, path aliases, return-path preservation,
 invalid inputs and focused species/compartment exclusions. The build metafile
 also rejects an eager Three.js or process-geometry dependency. For the three
 specialized roots it server-renders the actual process directories, then checks
-78 model/control/stage states against the established animal-cell dispatch,
+116 model/control/stage states for the supported specimen routes,
 including finite geometry and backward seeking. This does not replace browser
 interaction checks or independently validate all biology in the existing models.

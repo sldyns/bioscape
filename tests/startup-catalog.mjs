@@ -70,6 +70,14 @@ async function staticInputs(root, name) {
 try {
   const inputs = await staticInputs(project, "current-static");
   assert.ok(
+    !inputs.some(
+      (path) =>
+        path.endsWith("home/directory.js") ||
+        path.endsWith("home/AtlasPage.jsx"),
+    ),
+    "Build the per-path search index only after entering the atlas",
+  );
+  assert.ok(
     !inputs.some((input) => /(?:^|\/)compare\/catalog\.js$/.test(input)),
     "homepage, application shell and shared-state validation must not load the comparison directory",
   );

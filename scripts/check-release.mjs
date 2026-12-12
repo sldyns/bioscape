@@ -11,7 +11,8 @@ const dist = path.resolve(root, process.env.BIOSCAPE_RELEASE_DIST || "dist");
 // Bundle metadata in memory because its shared source uses Vite-style imports.
 const homepageMetadata = await build({
   stdin: {
-    contents: "export { homeModels } from './src/home/catalog.js';",
+    contents:
+      "export { homeModels } from './src/home/catalog.js'; export { directory } from './src/home/directory.js';",
     resolveDir: root,
   },
   bundle: true,
@@ -20,7 +21,7 @@ const homepageMetadata = await build({
   format: "esm",
   logLevel: "silent",
 });
-const { homeModels } = await import(
+const { homeModels, directory } = await import(
   `data:text/javascript;base64,${Buffer.from(homepageMetadata.outputFiles[0].contents).toString("base64")}`
 );
 const homeModelsManifest = JSON.parse(
@@ -57,6 +58,18 @@ for (const entry of homeModelsManifest) {
   const asset = homeModels.find(({ id }) => id === entry.id).image;
   assert.equal(asset, `home/models/${entry.id}.webp`);
   checkHomeAsset(entry, asset);
+}
+for (const topic of directory) {
+  for (const entry of topic.items) {
+    if (entry.kind !== "structure") continue;
+    const file = entry.images[0];
+    assert(
+      fs
+        .readFileSync(path.join(root, "public", file))
+        .equals(fs.readFileSync(path.join(dist, file))),
+      "Missing or changed structure preview: " + file,
+    );
+  }
 }
 const homeMotionManifest = JSON.parse(
   fs.readFileSync(

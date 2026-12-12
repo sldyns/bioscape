@@ -42,7 +42,7 @@ import {
   clearSceneReloadCheckpoint,
   saveSceneReloadCheckpoint,
 } from "./exploration/reloadCheckpoint.js";
-import { isHomeHash } from "./home/routes.js";
+import { isIndexHash } from "./home/routes.js";
 import { readSceneState, sceneHash, sceneUrl } from "./exploration/state.js";
 import { getProcessesForStructure } from "./exploration/relationships.js";
 import { prepareRelatedProcessEntry } from "./exploration/relatedProcessEntry.js";
@@ -89,7 +89,14 @@ function moveControlFocus(event, vertical = false) {
     buttons[next].focus();
   }
 }
-export default function App({ historySession, onHome, onSceneLeave }) {
+export default function App({
+  historySession,
+  onHome,
+  onSceneLeave,
+  fromAtlas,
+  guide,
+}) {
+  const [showGuide, setShowGuide] = useState(Boolean(guide));
   const [lighting, setLighting] = useState(getSpecimenLight);
   const initialHash = useRef(location.hash).current;
   const [sharedState] = useState(
@@ -174,7 +181,7 @@ export default function App({ historySession, onHome, onSceneLeave }) {
   const currentScene = useCallback(() => {
     if (
       !sceneActive.current ||
-      isHomeHash(location.hash) ||
+      isIndexHash(location.hash) ||
       !entrySession.current.isCurrent(location.hash, history.state)
     )
       return null;
@@ -572,7 +579,7 @@ export default function App({ historySession, onHome, onSceneLeave }) {
     const pop = (force = false) => {
       const originalHash = location.hash;
       clearTimeout(sceneUrlTimer.current);
-      if (isHomeHash(originalHash)) {
+      if (isIndexHash(originalHash)) {
         sceneActive.current = false;
         const current = navigation.current;
         current.saveCurrent();
@@ -688,7 +695,7 @@ export default function App({ historySession, onHome, onSceneLeave }) {
           (rail.clientWidth - button.offsetWidth) / 2,
         behavior: "instant",
       });
-  }, [path[0], lang]);
+  }, [path, lang, processId, experience, showGuide]);
   useEffect(() => {
     document.documentElement.lang = en ? "en" : "zh-CN";
     document.title = `${comparison ? t("结构对比", "Structure comparison") : experience === "process" ? (processCatalog[processId]?.title[lang] ?? t("生物学过程", "Biological processes")) : node.name} · ${project.name}`;
@@ -765,11 +772,24 @@ export default function App({ historySession, onHome, onSceneLeave }) {
         <button
           className="wordmark"
           onClick={leaveForHome}
-          aria-label={t("返回首页", "Go to homepage")}
+          aria-label={
+            fromAtlas
+              ? t("返回分类图鉴", "Back to atlas")
+              : t("返回首页", "Go to homepage")
+          }
         >
-          <i className="atlas-mark" aria-hidden="true" />
-          {project.name}
-          <span>{t(project.nameZh, "")}</span>
+          {fromAtlas ? (
+            <>
+              <ArrowLeft size={19} />
+              {t("分类图鉴", "Atlas")}
+            </>
+          ) : (
+            <>
+              <i className="atlas-mark" aria-hidden="true" />
+              {project.name}
+              <span>{t(project.nameZh, "")}</span>
+            </>
+          )}
         </button>
         <nav className="breadcrumbs" aria-label={t("当前位置", "Location")}>
           {comparison ? (
@@ -850,20 +870,54 @@ export default function App({ historySession, onHome, onSceneLeave }) {
       {!comparison && (
         <nav
           className="cell-type-switch"
-          aria-label={t("模型类型", "Model type")}
+          aria-label={
+            showGuide
+              ? t("建议观察顺序", "Suggested sequence")
+              : t("模型类型", "Model type")
+          }
           inert={modalOpen ? true : undefined}
           onKeyDown={moveControlFocus}
         >
-          {cellTypes.map((type) => (
-            <button
-              key={type.id}
-              ref={path[0] === type.id ? selectedType : null}
-              aria-pressed={path[0] === type.id}
-              onClick={() => navigate([type.id], true, experience)}
-            >
-              {type[lang]}
-            </button>
-          ))}
+          {showGuide && guide ? (
+            <>
+              {guide.map((step, index) => {
+                const selected =
+                  step.kind === experience &&
+                  step.path.join("/") === path.join("/") &&
+                  step.processId === processId;
+                return (
+                  <button
+                    key={index}
+                    className="guide-step"
+                    ref={selected ? selectedType : null}
+                    aria-pressed={selected}
+                    onClick={() =>
+                      navigate(step.path, true, step.kind, step.processId)
+                    }
+                  >
+                    <span>{index + 1}</span> {step.title[lang]}
+                  </button>
+                );
+              })}
+              <button
+                className="guide-exit"
+                onClick={() => setShowGuide(false)}
+              >
+                {t("全部标本", "All specimens")}
+              </button>
+            </>
+          ) : (
+            cellTypes.map((type) => (
+              <button
+                key={type.id}
+                ref={path[0] === type.id ? selectedType : null}
+                aria-pressed={path[0] === type.id}
+                onClick={() => navigate([type.id], true, experience)}
+              >
+                {type[lang]}
+              </button>
+            ))
+          )}
         </nav>
       )}
       {!comparison && processRoots.has(path[0]) && (

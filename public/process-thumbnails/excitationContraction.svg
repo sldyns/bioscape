@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320">
+  <defs>
+    <linearGradient id="membrane" x1="0" x2=".7" y1="0" y2="1">
+      <stop stop-color="#f9d9be"/><stop offset=".56" stop-color="#e9a782"/><stop offset="1" stop-color="#d1868a"/>
+    </linearGradient>
+    <linearGradient id="cisterna" x2="0" y2="1">
+      <stop stop-color="#659e95"/><stop offset="1" stop-color="#b6d9cd"/>
+    </linearGradient>
+    <radialGradient id="ion" cx=".32" cy=".28" r=".74">
+      <stop stop-color="#fff3bf"/><stop offset=".6" stop-color="#f8b34a"/><stop offset="1" stop-color="#d68823"/>
+    </radialGradient>
+    <circle id="ca" r="4.5" fill="url(#ion)" stroke="#da9032" stroke-width=".6"/>
+    <path id="fiber" d="M35 216 Q47 198 60 216 T85 216 T110 216 T135 216"/>
+    <g id="actin">
+      <use href="#fiber" stroke="#5c978e" stroke-width="9"/>
+      <use href="#fiber" transform="translate(0 432) scale(1 -1)" stroke="#83bbab" stroke-width="9"/>
+      <use href="#fiber" stroke="#f6b65b" stroke-width="2.7" transform="translate(0 -4)"/>
+      <circle cx="82" cy="209" r="6.2" fill="#917cac"/>
+    </g>
+    <g id="half">
+      <path d="M18 47 H107 Q145 47 145 85 V156" stroke="#b67686" stroke-width="15"/>
+      <path d="M18 47 H107 Q145 47 145 85 V156" stroke="url(#membrane)" stroke-width="10"/>
+      <path d="M18 47 H107 Q145 47 145 85 V156" stroke="#fff5c1" stroke-width="3.8" stroke-dasharray=".6 6"/>
+      <path d="M14 86 Q31 78 49 89 M14 113 H49 M14 143 L49 137 M22 85 Q36 111 24 139" stroke="#83b2a8" stroke-width="10"/>
+      <rect x="36" y="75" width="74" height="82" rx="22" stroke="#548981" stroke-width="3" fill="url(#cisterna)"/>
+      <rect x="40" y="79" width="66" height="74" rx="19" stroke="#d7ebe1" stroke-width="3"/>
+      <path d="M55 101 q8-12 17 0 t19 0 M55 131 q8-12 17 0 t19 0" stroke="#537e7e" stroke-width="3"/>
+      <use href="#ca" x="57" y="119"/><use href="#ca" x="81" y="112"/><use href="#ca" x="83" y="91"/><use href="#ca" x="67" y="142"/>
+      <path d="M71 149 V164 M82 150 V166" stroke="#537c9b" stroke-width="8"/>
+      <ellipse cx="71" cy="168" rx="9" ry="7" fill="#7eaacc"/>
+      <path d="M102 106 H133 M102 126 H133" stroke="#816998" stroke-width="8.2"/>
+      <ellipse cx="121" cy="105" rx="12" ry="9" fill="#a78eb8"/>
+      <ellipse cx="121" cy="127" rx="12" ry="9" fill="#a78eb8"/>
+      <path d="M136 105 H148 M136 126 H148" stroke="#cf873a" stroke-width="8"/>
+      <use href="#ca" x="112" y="116"/><use href="#ca" x="129" y="142"/>
+      <use href="#ca" x="124" y="165"/><use href="#ca" x="104" y="185"/>
+      <path d="M30 203 V279" stroke="#85617a" stroke-width="10"/>
+      <path d="M30 206 V278" stroke="#dbb6be" stroke-width="4" stroke-dasharray="1 8"/>
+      <use href="#actin"/><use href="#actin" y="50"/>
+      <path d="M160 241 H79" stroke="#a65a75" stroke-width="16"/>
+      <path d="M160 239 H79" stroke="#d191a1" stroke-width="6"/>
+      <path d="M88 241 l7-12 M111 241 l7-12 M88 241 l7 12 M111 241 l7 12" stroke="#bc7386" stroke-width="7"/>
+      <path d="M95 229 h5 M118 229 h5 M95 253 h5 M118 253 h5" stroke="#d6979c" stroke-width="8"/>
+    </g>
+  </defs>
+  <rect width="320" height="320" rx="30" fill="#f8f7f3"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <use href="#half"/><use href="#half" transform="translate(320 0) scale(-1 1)"/>
+    <path d="M160 230 V252" stroke="#dbb47c" stroke-width="5"/>
+  </g>
+</svg>
