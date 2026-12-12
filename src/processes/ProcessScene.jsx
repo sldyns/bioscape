@@ -203,6 +203,33 @@ export default function ProcessScene({
       requestRender();
     };
     const projected = new THREE.Vector3();
+    const occupied = [];
+    const protectedAnchors = [];
+    const projectionPool = [];
+    const projectAnchor = (position) => {
+      projected.fromArray(position).project(camera);
+      const x = ((projected.x + 1) * width) / 2;
+      const y = ((1 - projected.y) * height) / 2;
+      if (
+        !(
+          projected.z >= -1 &&
+          projected.z <= 1 &&
+          x >= 0 &&
+          x <= width &&
+          y >= 0 &&
+          y <= height
+        )
+      )
+        return null;
+      // Coincident points must have distinct identities: only a marker's own
+      // endpoint is exempt from the clearance check. Reuse slots across frames.
+      const slot = protectedAnchors.length;
+      const anchor = (projectionPool[slot] ??= { x, y });
+      anchor.x = x;
+      anchor.y = y;
+      protectedAnchors.push(anchor);
+      return anchor;
+    };
     setError(null);
     setBusy(true);
     const framing = createProcessFramingPreparation({ budgetMs: 8 });
@@ -344,56 +371,23 @@ export default function ProcessScene({
         (nextKey ?? renderer.domElement).focus();
       }
       if (!placeOnCanvas) return;
-      const occupied = [];
-      const protectedAnchors = [];
-      // Refresh the full target set before priority-ordered placement. A later
-      // label's physical target must also constrain an earlier numbered marker.
-      for (const item of labelItems) {
-        item.projectedAnchor = null;
-        if (!item.active) continue;
-        projected.fromArray(item.source.position).project(camera);
-        const anchor = {
-          x: ((projected.x + 1) * width) / 2,
-          y: ((1 - projected.y) * height) / 2,
-        };
-        if (
-          projected.z >= -1 &&
-          projected.z <= 1 &&
-          anchor.x >= 0 &&
-          anchor.x <= width &&
-          anchor.y >= 0 &&
-          anchor.y <= height
-        ) {
-          item.projectedAnchor = anchor;
-          protectedAnchors.push(anchor);
-        }
-      }
-      // A model can expose additional visible parts to protect without changing
-      // the annotation text or its physical leader endpoint.
+      const viewport = { width, height };
+      occupied.length = protectedAnchors.length = 0;
+      // Project the full target set before placement: a later label or an
+      // extra physical target can constrain even the highest priority marker.
+      for (const item of labelItems)
+        item.projectedAnchor = item.active
+          ? projectAnchor(item.source.position)
+          : null;
       if (model.annotationTargets)
-        for (const position of model.annotationTargets) {
-          projected.fromArray(position).project(camera);
-          const target = {
-            x: ((projected.x + 1) * width) / 2,
-            y: ((1 - projected.y) * height) / 2,
-          };
-          if (
-            projected.z >= -1 &&
-            projected.z <= 1 &&
-            target.x >= 0 &&
-            target.x <= width &&
-            target.y >= 0 &&
-            target.y <= height
-          )
-            protectedAnchors.push(target);
-        }
+        for (const position of model.annotationTargets) projectAnchor(position);
       for (const item of labelItems) {
         const { numbered, projectedAnchor: anchor } = item;
         const placement = anchor
           ? placeLabel(
               anchor,
               item.size,
-              { width, height },
+              viewport,
               occupied,
               numbered,
               protectedAnchors,

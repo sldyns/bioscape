@@ -9,10 +9,11 @@ import React, {
 } from "react";
 import { Layers3, Maximize2, Pause, Play } from "lucide-react";
 import { assetUrl } from "../assetUrl.js";
+import { heroSizes, posterSrcSet } from "./heroImages.js";
 
 const loadScene = () => import("../CellScene.jsx");
 const CellScene = lazy(loadScene);
-const featured = [
+export const featured = [
   { id: "cell", zh: "动物细胞", en: "Animal cell", mode: "section" },
   { id: "plant", zh: "植物细胞", en: "Plant cell", mode: "section" },
   { id: "neuron", zh: "神经元", en: "Neuron", mode: "whole" },
@@ -65,6 +66,7 @@ export default function HeroScene({ lang, selected, onSelect, onExplore }) {
       window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   const host = useRef(null);
+  const poster = assetUrl(`home/models/${selected}.webp`);
   const model = featured.find(({ id }) => id === selected);
   // Keep this callback stable: CellScene also publishes its current API when
   // the callback changes, which must not dismiss a new model's poster early.
@@ -133,11 +135,25 @@ export default function HeroScene({ lang, selected, onSelect, onExplore }) {
         {!ready && (
           <img
             className="home-hero-poster"
-            src={assetUrl(`home/models/${selected}.webp`)}
+            sizes={heroSizes}
+            srcSet={posterSrcSet(poster)}
+            src={poster}
             alt={model[language]}
             width="1400"
             height="1400"
             fetchPriority="high"
+          />
+        )}
+        {!loadPreview && (
+          <button
+            type="button"
+            className="home-poster-start"
+            onClick={() => setLoadPreview(true)}
+            title={t("交互预览", "View in 3D")}
+            aria-label={t(
+              `交互查看${model.zh}`,
+              `View ${model.en.toLowerCase()} in 3D`,
+            )}
           />
         )}
         {loadPreview && (

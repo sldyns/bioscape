@@ -1,0 +1,352 @@
+.atlas {
+  --workspace-header: 118px;
+}
+.explore-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 0 clamp(18px, 2vw, 36px);
+  height: 54px;
+  border-bottom: 1px solid var(--line);
+}
+.explore-nav .experience-switch button {
+  color: #575761;
+  min-height: 30px;
+}
+.explore-nav .experience-switch [aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 550;
+  box-shadow: 0 1px 4px #16162418;
+}
+.experience-short,
+.specimen-picker {
+  display: none;
+}
+.specimen-picker {
+  min-width: 0;
+  align-items: center;
+  position: relative;
+  color: var(--ink);
+  max-width: 360px;
+}
+.specimen-picker select {
+  cursor: pointer;
+  appearance: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 550;
+  color: inherit;
+  text-overflow: ellipsis;
+  width: 100%;
+  border: 0;
+  padding: 6px 24px 6px 0;
+  background: transparent;
+  min-height: 38px;
+}
+.specimen-picker svg {
+  pointer-events: none;
+  position: absolute;
+  right: 4px;
+  color: var(--muted);
+}
+.explore-nav .cell-type-switch button:not([aria-pressed="true"]):hover {
+  background: #f5f5f7;
+  color: var(--ink);
+}
+.viewer-heading .scene-actions {
+  margin-left: auto;
+}
+.scene-actions .scene-focus[aria-pressed="true"] {
+  background: #eef4fe;
+  color: var(--accent);
+  border-color: transparent;
+}
+.atlas.root-view:not(.in-focus) .viewer-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.atlas.root-view .breadcrumbs {
+  display: none;
+}
+@media (min-width: 701px) {
+  .atlas .catalog-caption,
+  .atlas .latin-name {
+    color: #70707b;
+  }
+  .atlas .catalog-item {
+    font-size: 13px;
+    padding-block: 11px;
+    min-height: 42px;
+  }
+  .atlas .catalog-item.active {
+    font-weight: 550;
+  }
+  .atlas .catalog-heading h1 {
+    font-size: 21px;
+    margin-top: 9px;
+  }
+  .atlas .catalog-heading {
+    padding-bottom: 16px;
+  }
+  .atlas .viewer-heading {
+    top: 16px;
+  }
+  .atlas .scene-actions button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 1250px) {
+  .specimen-picker {
+    display: flex;
+  }
+  .specimen-picker + .cell-type-switch {
+    display: none;
+  }
+}
+@media (max-width: 1540px) {
+  .atlas[lang="en"] .specimen-picker {
+    display: flex;
+  }
+  .atlas[lang="en"] .specimen-picker + .cell-type-switch {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  .scene-actions .scene-focus span {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .atlas {
+    --workspace-header: 146px;
+  }
+  .atlas.root-view {
+    --workspace-header: 109px;
+  }
+  .atlas.root-view .app-header {
+    height: 58px;
+    padding-block: 8px;
+  }
+  .explore-nav {
+    padding: 0 max(14px, env(safe-area-inset-right)) 0
+      max(14px, env(safe-area-inset-left));
+    gap: 10px;
+    height: 51px;
+  }
+  .explore-nav .cell-type-switch {
+    padding-inline: 0;
+  }
+  .explore-nav .experience-switch button {
+    padding: 5px 10px;
+    min-width: 54px;
+    min-height: 33px;
+  }
+  .experience-full {
+    display: none;
+  }
+  .experience-short {
+    display: inline;
+  }
+  .atlas.root-view .catalog-heading {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    margin: 0;
+  }
+  .atlas .catalog {
+    padding-block: 8px;
+  }
+  .atlas .viewer-heading {
+    top: 12px;
+  }
+  .atlas .viewer-heading .scene-actions {
+    margin-inline: auto;
+  }
+  .atlas .viewer:not(.has-mechanism, .is-exploded) {
+    height: calc(
+      clamp(470px, 100svh - var(--workspace-header) - 106px, 710px) +
+        var(--label-rail, 0px)
+    );
+  }
+  .atlas .viewer-controls {
+    bottom: 26px;
+  }
+}
+@media (max-width: 380px) {
+  .atlas .viewer-heading .scene-actions {
+    gap: 4px;
+  }
+  .atlas .viewer-heading .scene-actions button {
+    padding-inline: 7px;
+  }
+  .atlas .viewer-heading .scene-actions svg {
+    width: 14px;
+  }
+  .explore-nav .experience-switch button {
+    padding-inline: 7px;
+  }
+  .specimen-picker select {
+    font-size: 13px;
+  }
+}
+@media (max-height: 712px) and (min-width: 601px) {
+  .atlas:has(.process-workspace) {
+    --workspace-header: 94px;
+  }
+  .atlas:has(.process-workspace) .explore-nav {
+    height: 46px;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) and (max-width: 1000px) {
+  .atlas .explore-nav {
+    height: 44px;
+  }
+  .atlas:has(.experience-bar) .anatomy-workspace :is(.viewer, .catalog) {
+    height: calc(100svh - 96px);
+  }
+}
+/* Keep the existing WebGL surface and timeline alive while resizing it. */
+.atlas.in-focus .process-workspace[data-process] .process-catalog,
+.atlas.in-focus
+  :is(
+    .app-header,
+    .explore-nav,
+    .catalog,
+    .details,
+    .process-explanation,
+    .process-reading-link
+  ) {
+  display: none;
+}
+.atlas.in-focus .anatomy-workspace,
+.atlas.in-focus .process-workspace[data-process] {
+  display: block;
+  min-height: 0;
+  height: 100svh;
+  height: 100dvh;
+}
+.atlas.in-focus .anatomy-workspace .viewer,
+.atlas.in-focus .process-workspace .process-stage {
+  min-height: 0;
+  height: 100%;
+}
+.atlas.in-focus .process-visual,
+.atlas.in-focus .process-scene-shell .process-canvas {
+  min-height: 0;
+}
+.focus-stage-name {
+  display: block;
+  grid-column: 1/-1;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.5;
+  margin-bottom: 10px;
+}
+@media (max-height: 500px) {
+  .focus-stage-name {
+    display: none;
+  }
+}
+
+/* The same destinations are already available from the title row and
+   structure tab on a narrow screen. Keep deeper origins visible. */
+@media (max-width: 600px) {
+  .atlas:has(.process-workspace[data-process]) .app-header {
+    height: 58px;
+    padding-block: 8px;
+  }
+  .atlas:has(.process-workspace[data-process]) .breadcrumbs,
+  .process-catalog[data-root-origin="true"] .process-origin {
+    display: none;
+  }
+  .process-workspace[data-process] .process-catalog {
+    display: flex;
+    flex-direction: column;
+    padding: 12px 16px 4px;
+  }
+  .process-workspace[data-process] .process-steps {
+    margin-top: 7px;
+  }
+  .process-workspace[data-process] .process-catalog-back {
+    margin-bottom: 4px;
+    align-self: flex-start;
+  }
+  .atlas .process-workspace[data-process] .process-visual {
+    min-height: 340px;
+  }
+  .atlas.in-focus .process-workspace[data-process] .process-visual {
+    min-height: 0;
+  }
+  .process-scene-toolbar .scene-actions button {
+    padding-inline: 8px;
+  }
+  .process-scene-toolbar .scene-actions {
+    gap: 5px;
+  }
+  .process-workspace[data-process] .process-scene-toolbar {
+    padding-top: 8px;
+  }
+  .process-workspace[data-process] .process-view-tools {
+    gap: 6px;
+  }
+}
+@media (max-width: 404px) {
+  .atlas .app-header {
+    gap: 8px;
+    padding-inline: 14px;
+  }
+  .atlas .header-actions {
+    gap: 7px;
+  }
+  .atlas[lang="en"] .light-select select {
+    width: 45px;
+    color: transparent;
+    padding-inline: 0;
+  }
+  .atlas[lang="en"] .light-select:has(option[value="side"]:checked) {
+    color: var(--accent);
+  }
+}
+@media (max-width: 360px) {
+  .atlas .light-select select {
+    width: 45px;
+    color: transparent;
+    padding-inline: 0;
+  }
+  .atlas .header-actions {
+    gap: 4px;
+  }
+  .atlas .app-header {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 600px) and (max-height: 740px) {
+  .process-workspace[data-process] .process-scene-toolbar .process-legend,
+  .process-workspace[data-process] .process-annotation-key {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+  }
+  .process-workspace[data-process] .process-scene-toolbar .process-legend span,
+  .process-workspace[data-process] .process-annotation-item {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .atlas.in-focus .process-scene-toolbar {
+    gap: 6px;
+  }
+  .atlas.in-focus .process-annotation-key {
+    padding-block: 4px;
+  }
+  .atlas.in-focus .focus-stage-name {
+    margin-bottom: 6px;
+    font-size: 12px;
+  }
+}

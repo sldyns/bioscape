@@ -49,6 +49,8 @@ import { prepareRelatedProcessEntry } from "./exploration/relatedProcessEntry.js
 import { normalizeComparisonState, isComparisonId } from "./compare/state.js";
 import { defaultComparisonPartner } from "./compare/studies.js";
 import "./exploration/exploration.css";
+import "./exploration/workspace.css";
+import { specimenGroups } from "./catalog/specimenGroups.js";
 
 import { getNode, modelNotes } from "./hierarchy";
 import StructureStudy from "./exploration/StructureStudy.jsx";
@@ -96,6 +98,7 @@ export default function App({
   fromAtlas,
   guide,
 }) {
+  const [focused, setFocused] = useState(false);
   const [showGuide, setShowGuide] = useState(Boolean(guide));
   const [lighting, setLighting] = useState(getSpecimenLight);
   const initialHash = useRef(location.hash).current;
@@ -437,6 +440,7 @@ export default function App({
     comparisonState.current = restored?.compare
       ? normalizeComparisonState(restored.compare)
       : null;
+    setFocused(false);
     setComparison(comparisonState.current);
     setStudio(null);
     setShare(null);
@@ -505,6 +509,7 @@ export default function App({
       right: defaultComparisonPartner(path),
     });
     comparisonState.current = next;
+    setFocused(false);
     setComparison(next);
     setRotate(false);
     setSceneReady(false);
@@ -559,6 +564,7 @@ export default function App({
     navigate,
     path,
     about: modalOpen,
+    focused,
     experience,
     processId,
     comparison,
@@ -631,7 +637,8 @@ export default function App({
         !e.defaultPrevented &&
         !e.target.closest?.("dialog[open]") &&
         !navigation.current.about &&
-        (navigation.current.comparison ||
+        (navigation.current.focused ||
+          navigation.current.comparison ||
           navigation.current.path.length > 1 ||
           navigation.current.experience === "process") &&
         !e.target.isContentEditable &&
@@ -639,7 +646,8 @@ export default function App({
       ) {
         e.preventDefault();
         const current = navigation.current;
-        if (current.comparison)
+        if (current.focused) setFocused(false);
+        else if (current.comparison)
           current.navigate(
             current.path,
             true,
@@ -685,6 +693,7 @@ export default function App({
     }
   }, [path, experience, processId]);
   useEffect(() => {
+    if (focused) return;
     const button = selectedType.current,
       rail = button?.parentElement;
     if (rail)
@@ -695,7 +704,7 @@ export default function App({
           (rail.clientWidth - button.offsetWidth) / 2,
         behavior: "instant",
       });
-  }, [path, lang, processId, experience, showGuide]);
+  }, [path, lang, processId, experience, showGuide, focused]);
   useEffect(() => {
     document.documentElement.lang = en ? "en" : "zh-CN";
     document.title = `${comparison ? t("结构对比", "Structure comparison") : experience === "process" ? (processCatalog[processId]?.title[lang] ?? t("生物学过程", "Biological processes")) : node.name} · ${project.name}`;
@@ -766,8 +775,12 @@ export default function App({
     setResetKey((k) => k + 1);
   };
   const ProcessView = processId ? ProcessExperience : ProcessDirectory;
+  const atRoot = !comparison && path.length === 1 && !processId;
   return (
-    <div className={`atlas${comparison ? " is-comparing" : ""}`}>
+    <div
+      className={`atlas${comparison ? " is-comparing" : ""}${focused ? " in-focus" : ""}${atRoot ? " root-view" : ""}`}
+      lang={lang}
+    >
       <header className="app-header" inert={modalOpen ? true : undefined}>
         <button
           className="wordmark"
@@ -868,82 +881,110 @@ export default function App({
         </div>
       </header>
       {!comparison && (
-        <nav
-          className="cell-type-switch"
-          aria-label={
-            showGuide
-              ? t("建议观察顺序", "Suggested sequence")
-              : t("模型类型", "Model type")
-          }
-          inert={modalOpen ? true : undefined}
-          onKeyDown={moveControlFocus}
-        >
-          {showGuide && guide ? (
-            <>
-              {guide.map((step, index) => {
-                const selected =
-                  step.kind === experience &&
-                  step.path.join("/") === path.join("/") &&
-                  step.processId === processId;
-                return (
-                  <button
-                    key={index}
-                    className="guide-step"
-                    ref={selected ? selectedType : null}
-                    aria-pressed={selected}
-                    onClick={() =>
-                      navigate(step.path, true, step.kind, step.processId)
-                    }
-                  >
-                    <span>{index + 1}</span> {step.title[lang]}
-                  </button>
-                );
-              })}
-              <button
-                className="guide-exit"
-                onClick={() => setShowGuide(false)}
+        <div className="explore-nav" inert={modalOpen ? true : undefined}>
+          {!(showGuide && guide) && (
+            <label className="specimen-picker">
+              <select
+                aria-label={t("模型类型", "Model type")}
+                value={path[0]}
+                onChange={(event) =>
+                  navigate([event.target.value], true, experience)
+                }
               >
-                {t("全部标本", "All specimens")}
-              </button>
-            </>
-          ) : (
-            cellTypes.map((type) => (
-              <button
-                key={type.id}
-                ref={path[0] === type.id ? selectedType : null}
-                aria-pressed={path[0] === type.id}
-                onClick={() => navigate([type.id], true, experience)}
-              >
-                {type[lang]}
-              </button>
-            ))
+                {specimenGroups.map(({ title, ids }) => (
+                  <optgroup key={title.en} label={title[lang]}>
+                    {ids.map((key) => (
+                      <option key={key} value={key}>
+                        {cellTypes.find((item) => item.id === key)[lang]}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <ChevronDown size={14} aria-hidden="true" />
+            </label>
           )}
-        </nav>
-      )}
-      {!comparison && processRoots.has(path[0]) && (
-        <div className="experience-bar" inert={modalOpen ? true : undefined}>
-          <div
-            className="experience-switch"
-            role="group"
+          <nav
+            className="cell-type-switch"
+            aria-label={
+              showGuide
+                ? t("建议观察顺序", "Suggested sequence")
+                : t("模型类型", "Model type")
+            }
             onKeyDown={moveControlFocus}
-            aria-label={t("学习方式", "Learning view")}
           >
-            <button
-              aria-pressed={experience === "structure"}
-              onClick={() => navigate(path, true, "structure")}
-            >
-              {t("结构", "Structure")}
-            </button>
-            <button
-              aria-pressed={experience === "process"}
-              onClick={() =>
-                experience !== "process" &&
-                navigate(path, true, "process", null)
-              }
-            >
-              {t("生物学过程", "Biological processes")}
-            </button>
-          </div>
+            {showGuide && guide ? (
+              <>
+                {guide.map((step, index) => {
+                  const selected =
+                    step.kind === experience &&
+                    step.path.join("/") === path.join("/") &&
+                    step.processId === processId;
+                  return (
+                    <button
+                      key={index}
+                      className="guide-step"
+                      ref={selected ? selectedType : null}
+                      aria-pressed={selected}
+                      onClick={() =>
+                        navigate(step.path, true, step.kind, step.processId)
+                      }
+                    >
+                      <span>{index + 1}</span> {step.title[lang]}
+                    </button>
+                  );
+                })}
+                <button
+                  className="guide-exit"
+                  onClick={() => setShowGuide(false)}
+                >
+                  {t("全部标本", "All specimens")}
+                </button>
+              </>
+            ) : (
+              cellTypes.map((type) => (
+                <button
+                  key={type.id}
+                  ref={path[0] === type.id ? selectedType : null}
+                  aria-pressed={path[0] === type.id}
+                  onClick={() => navigate([type.id], true, experience)}
+                >
+                  {type[lang]}
+                </button>
+              ))
+            )}
+          </nav>
+          {processRoots.has(path[0]) && (
+            <div className="experience-bar">
+              <div
+                className="experience-switch"
+                role="group"
+                onKeyDown={moveControlFocus}
+                aria-label={t("学习方式", "Learning view")}
+              >
+                <button
+                  aria-pressed={experience === "structure"}
+                  onClick={() => navigate(path, true, "structure")}
+                >
+                  {t("结构", "Structure")}
+                </button>
+                <button
+                  aria-pressed={experience === "process"}
+                  onClick={() =>
+                    experience !== "process" &&
+                    navigate(path, true, "process", null)
+                  }
+                >
+                  <span className="experience-full">
+                    {t("生物学过程", "Biological processes")}
+                  </span>
+                  <span className="experience-short">
+                    {t("过程", "Processes")}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
       <SceneRenderingHost active={!comparison}>
@@ -984,6 +1025,8 @@ export default function App({
               >
                 <ProcessView
                   key={`${path[0]}:${processId}:${sessionKey}`}
+                  focused={focused}
+                  onFocusMode={setFocused}
                   processId={processId}
                   rootId={path[0]}
                   lang={lang}
@@ -1125,6 +1168,8 @@ export default function App({
                     ready={sceneReady}
                     onStudio={openStudio}
                     onShare={shareScene}
+                    focused={focused}
+                    onFocusMode={setFocused}
                     onCompare={openComparison}
                   />
                 </ViewerHeading>

@@ -1,9 +1,8 @@
 .process-workspace {
-  --process-chrome-height: 162px;
   display: grid;
   grid-template-columns: 218px minmax(0, 1fr) 306px;
   min-height: 550px;
-  height: calc(100svh - var(--process-chrome-height));
+  height: calc(100svh - var(--workspace-header));
 }
 .process-catalog,
 .process-explanation {
@@ -285,7 +284,7 @@
   z-index: 2;
   display: grid;
   place-items: center;
-  background: var(--canvas);
+  background: transparent;
   color: var(--muted);
   pointer-events: none;
 }
@@ -548,7 +547,7 @@
   }
   .process-workspace[data-process] {
     grid-template-rows:
-      minmax(510px, calc(100svh - var(--process-chrome-height)))
+      minmax(510px, calc(100svh - var(--workspace-header)))
       auto;
   }
   .process-explanation {
@@ -563,9 +562,6 @@
   }
 }
 @media (max-width: 700px) {
-  .process-workspace {
-    --process-chrome-height: 193px;
-  }
   .process-directory {
     display: flex;
     flex-direction: column;
@@ -668,7 +664,7 @@
     margin-top: 15px;
   }
 }
-/* The full desktop layout needs 550px plus 162px of navigation. */
+/* Shorter screens keep the reading panel below the stage. */
 @media (max-height: 712px) and (min-width: 601px) {
   .process-reading-link,
   .process-reading-return {
@@ -691,25 +687,21 @@
   .atlas:has(.process-workspace) .cell-type-switch {
     height: 40px;
   }
-  .atlas:has(.process-workspace) .experience-bar {
-    padding: 4px 12px;
-  }
   .atlas:has(.process-workspace) .experience-switch button {
     padding-block: 3px;
   }
   .process-workspace {
-    --process-chrome-height: 126px;
     grid-template-columns: 150px minmax(0, 1fr);
   }
   .process-workspace[data-process] {
     grid-template-rows:
-      minmax(235px, calc(100svh - var(--process-chrome-height)))
+      minmax(235px, calc(100svh - var(--workspace-header)))
       auto;
     height: auto;
     min-height: 0;
   }
   .process-stage {
-    height: calc(100svh - 126px);
+    height: calc(100svh - var(--workspace-header));
     min-height: 235px;
   }
   .process-visual {
@@ -717,7 +709,7 @@
   }
   .process-catalog {
     padding: 16px 14px;
-    max-height: calc(100svh - 126px);
+    max-height: calc(100svh - var(--workspace-header));
   }
   .process-catalog h1 {
     font-size: 17px;
@@ -751,10 +743,7 @@
 @media (max-height: 712px) and (min-width: 1101px) {
   .process-workspace[data-process] {
     grid-template-columns: 150px minmax(0, 1fr) 286px;
-    grid-template-rows: minmax(
-      235px,
-      calc(100svh - var(--process-chrome-height))
-    );
+    grid-template-rows: minmax(235px, calc(100svh - var(--workspace-header)));
   }
   .process-workspace[data-process] .process-explanation {
     grid-column: 3;

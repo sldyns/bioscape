@@ -1,4 +1,12 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -12,7 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { assetUrl } from "../assetUrl.js";
-import { getNode } from "../hierarchy.js";
+import { nodeNames } from "../catalog/startupIndex.js";
 import { homeModels } from "./catalog.js";
 import CatalogImage from "./CatalogImage.jsx";
 import {
@@ -46,16 +54,64 @@ const labels = {
   process: { zh: "生命过程", en: "Processes" },
   compare: { zh: "并排比较", en: "Comparisons" },
 };
-const symbols = { structure: Box, process: Play, compare: Columns2 };
+const symbols = {
+  structure: <Box size={15} aria-hidden="true" />,
+  process: <Play size={15} aria-hidden="true" />,
+  compare: <Columns2 size={15} aria-hidden="true" />,
+};
+// Square model posters are height-limited inside the landscape image slots.
+const modelCoverSizes =
+  "(max-width: 700px) min(25vw, 86px), clamp(138px, 14vw - 8px, 198px)";
+const structureCoverSizes =
+  "(max-width: 700px) min(25vw, 115px), clamp(184px, 18.7vw - 10px, 264px)";
+const itemSizes =
+  "(max-width: 700px) 46vw, (max-width: 990px) 30vw, (max-width: 1160px) 22vw, min(17vw, 237px)";
+const modelSizes =
+  "(max-width: 700px) 34vw, (max-width: 990px) 22vw, (max-width: 1160px) 16vw, min(12.6vw, 176px)";
+const compareSizes =
+  "(max-width: 700px) 23vw, (max-width: 990px) 15vw, (max-width: 1160px) 11vw, min(8.5vw, 119px)";
+
+function JumpToSearch({ input, controls, lang }) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => {
+      setVisible(entry.boundingClientRect.bottom <= 0);
+    });
+    observer.observe(controls.current);
+    return () => observer.disconnect();
+  }, [controls]);
+  return (
+    <button
+      className="subject-jump"
+      hidden={!visible}
+      aria-label={
+        lang === "zh" ? "返回搜索与筛选" : "Back to search and filters"
+      }
+      onClick={() => {
+        window.scrollTo({ top: 0, behavior: "instant" });
+        input.current.focus({ preventScroll: true });
+      }}
+    >
+      <Search size={18} aria-hidden="true" />
+    </button>
+  );
+}
 
 function TopicCard({ group, lang, link }) {
+  const image = structureImage(covers[group.id]);
   const counts = kinds.map(
     (kind) => group.items.filter((item) => item.kind === kind).length,
   );
   return (
     <a className="subject-cover" {...link}>
       <div className="subject-image">
-        <CatalogImage src={assetUrl(structureImage(covers[group.id]))} />
+        <CatalogImage
+          src={assetUrl(image)}
+          sizes={
+            image.startsWith("home/") ? modelCoverSizes : structureCoverSizes
+          }
+        />
       </div>
       <div className="subject-caption">
         <h3>{group.title[lang]}</h3>
@@ -81,11 +137,17 @@ function TopicCard({ group, lang, link }) {
 function itemKey(item) {
   return item.kind + "-" + item.id;
 }
-function ItemCard({ item, lang, sceneLink, selected, onSelect }) {
+const ItemCard = memo(function ItemCard({
+  item,
+  lang,
+  selected,
+  onSelect,
+  showThumb,
+}) {
   const { kind, title, images, choices } = item;
   const key = itemKey(item);
   const choice = choices.find((c) => c.href === selected) || choices[0];
-  const part = (id) => getNode(id, lang).name;
+  const part = (id) => nodeNames[id][lang];
   const context = ({ path }) =>
     (kind === "process" || path.length === 1 ? path : path.slice(0, -1))
       .map(part)
@@ -98,23 +160,35 @@ function ItemCard({ item, lang, sceneLink, selected, onSelect }) {
           ? "整体标本"
           : "Whole specimen"
         : context(choice);
-  const Icon = symbols[kind];
   return (
     <article className="subject-item">
       <a
-        {...sceneLink(item, choice, key)}
+        id={key}
+        href={itemLink(item, choice, lang)}
         aria-label={title[lang] + " · " + description}
       >
         <div className={"subject-thumb is-" + kind}>
-          {images.map((image, i) => (
-            <CatalogImage key={i} src={assetUrl(image)} />
-          ))}
-          <Icon size={15} aria-hidden="true" />
+          {showThumb &&
+            images.map((image, i) => (
+              <CatalogImage
+                key={i}
+                src={assetUrl(image)}
+                sizes={
+                  kind === "compare"
+                    ? compareSizes
+                    : image.startsWith("home/models/")
+                      ? modelSizes
+                      : itemSizes
+                }
+              />
+            ))}
+          {showThumb && symbols[kind]}
         </div>
         <h3>{title[lang]}</h3>
       </a>
       {choices.length > 1 ? (
         <div className="subject-options">
+          <span aria-hidden="true">{description}</span>
           <select
             value={choice.href}
             title={description}
@@ -136,6 +210,42 @@ function ItemCard({ item, lang, sceneLink, selected, onSelect }) {
       )}
     </article>
   );
+});
+// For long result sets, defer only the artwork in distant groups. Every
+// anchor, text label and path control remains in layout for browser find,
+// keyboard navigation and pixel-exact returns from the scene.
+function ItemGrid({ items, lang, paths, onSelect, onOpen, eager }) {
+  const grid = useRef(null);
+  const [ready, setReady] = useState(() => {
+    if (eager || typeof IntersectionObserver === "undefined") return true;
+    const focus = history.state?.directory?.focus;
+    return !!focus && items.some((item) => itemKey(item) === focus);
+  });
+  useEffect(() => {
+    if (ready) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) setReady(true);
+      },
+      { rootMargin: "1200px 0px" },
+    );
+    observer.observe(grid.current);
+    return () => observer.disconnect();
+  }, [ready]);
+  return (
+    <div ref={grid} className="subject-items" onClick={onOpen}>
+      {items.map((item) => (
+        <ItemCard
+          key={itemKey(item)}
+          item={item}
+          lang={lang}
+          selected={paths[itemKey(item)]}
+          onSelect={onSelect}
+          showThumb={eager || ready}
+        />
+      ))}
+    </div>
+  );
 }
 export default function AtlasPage({
   hash,
@@ -155,6 +265,7 @@ export default function AtlasPage({
   const overview = !topic && !root && !type && !q.trim();
   const suggested = active && !root && !type && !q.trim();
   const input = useRef(null);
+  const controls = useRef(null);
   const [paths, setPaths] = useState(
     () => history.state?.directory?.paths || {},
   );
@@ -169,48 +280,56 @@ export default function AtlasPage({
     // A viewport change can move an entry to another row. Preserve its
     // on-screen position, including when returning from a rotated phone.
     const offset =
-      anchor && Number.isFinite(saved.offset)
+      anchor &&
+      Number.isFinite(saved.offset) &&
+      (saved.width !== window.innerWidth || saved.height !== window.innerHeight)
         ? window.scrollY +
           anchor.getBoundingClientRect().top -
           Math.min(saved.offset, window.innerHeight * 0.8)
         : saved.top;
     window.scrollTo({ top: offset, behavior: "instant" });
   }, [hash]);
-  function link(href, focus, action) {
+  function follow(event, anchor, action) {
+    if (
+      !anchor ||
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    event.preventDefault();
+    history.replaceState(
+      {
+        directory: {
+          paths,
+          focus: anchor.id,
+          top: window.scrollY,
+          width: window.innerWidth,
+          height: window.innerHeight,
+          offset: anchor.closest("main")
+            ? anchor.getBoundingClientRect().top
+            : null,
+        },
+      },
+      "",
+      location.href,
+    );
+    action(anchor.getAttribute("href"));
+  }
+  function link(href, focus, action = onNavigate) {
     return {
       href,
       id: focus,
-      onClick: (event) => {
-        if (
-          event.button !== 0 ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey
-        )
-          return;
-        event.preventDefault();
-        history.replaceState(
-          {
-            directory: {
-              paths,
-              focus,
-              top: window.scrollY,
-              offset: event.currentTarget.closest("main")
-                ? event.currentTarget.getBoundingClientRect().top
-                : null,
-            },
-          },
-          "",
-          location.href,
-        );
-        if (action) action(href);
-        else onNavigate(href);
-      },
+      onClick: (event) => follow(event, event.currentTarget, action),
     };
   }
-  function sceneLink(item, choice, key) {
-    return link(itemLink(item, choice, lang), key, onExplore);
+  // Delegate at the grid so unchanged cards can skip rendering, while clicks
+  // still use the latest filters and selected paths for the history entry.
+  function openItem(event) {
+    follow(event, event.target.closest("a"), onExplore);
   }
   function startGuide(href) {
     onExplore(
@@ -236,9 +355,9 @@ export default function AtlasPage({
     onLangChange(next);
     onNavigate(directoryHash(filters, next), true);
   }
-  function changePath(key, href) {
+  const changePath = useCallback((key, href) => {
     setPaths((previous) => ({ ...previous, [key]: href }));
-  }
+  }, []);
   // In a topic, separate the three ways to study it. A cross-topic
   // search instead groups by subject so that names retain their context.
   const sections =
@@ -252,7 +371,7 @@ export default function AtlasPage({
       : groups;
   const heading =
     active?.title[lang] ||
-    (root ? getNode(root, lang).name : t("分类图鉴", "Subject atlas"));
+    (root ? nodeNames[root][lang] : t("分类图鉴", "Subject atlas"));
   return (
     <div
       className={`home-page subject-page${lang === "en" ? " is-english" : ""}`}
@@ -269,6 +388,7 @@ export default function AtlasPage({
           <span className="atlas-mark" aria-hidden="true" />
           BioScape
         </a>
+        <JumpToSearch input={input} controls={controls} lang={lang} />
         <a
           className="subject-back"
           {...(overview
@@ -358,7 +478,7 @@ export default function AtlasPage({
             ))}
           </nav>
         )}
-        <div className="subject-controls">
+        <div className="subject-controls" ref={controls}>
           <div
             className="subject-kinds"
             role="group"
@@ -439,7 +559,7 @@ export default function AtlasPage({
                 </div>
               </section>
             ))
-          : sections.map((group) => (
+          : sections.map((group, i) => (
               <section
                 className="subject-results"
                 key={group.id}
@@ -463,18 +583,14 @@ export default function AtlasPage({
                     </a>
                   </h2>
                 )}
-                <div className="subject-items">
-                  {group.items.map((item) => (
-                    <ItemCard
-                      key={itemKey(item)}
-                      item={item}
-                      lang={lang}
-                      sceneLink={sceneLink}
-                      selected={paths[itemKey(item)]}
-                      onSelect={changePath}
-                    />
-                  ))}
-                </div>
+                <ItemGrid
+                  items={group.items}
+                  lang={lang}
+                  paths={paths}
+                  onSelect={changePath}
+                  onOpen={openItem}
+                  eager={i === 0 || total <= 80}
+                />
               </section>
             ))}
         {!total && (

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { mergeWorldGeometry } from "./mergeWorldGeometry.js";
 import {
   TAU,
   V,
@@ -768,21 +769,16 @@ export function mergeMitochondrion(g, map = (id) => id) {
         color: o.material.color.clone(),
         cap: !!o.userData.cap,
         cutOnly: !!o.userData.cutOnly,
-        geos: [],
+        meshes: [],
       });
-    bins
-      .get(key)
-      .geos.push(
-        new THREE.BufferGeometry().copy(o.geometry).applyMatrix4(o.matrixWorld),
-      );
+    bins.get(key).meshes.push(o);
   });
   const result = new THREE.Group();
   for (const b of bins.values()) {
-    mesh(result, mergeGeometries(b.geos), b.color, b.id, {
+    mesh(result, mergeWorldGeometry(b.meshes), b.color, b.id, {
       cap: b.cap,
       cutOnly: b.cutOnly,
     });
-    b.geos.forEach((x) => x.dispose());
   }
   g.traverse((o) => {
     o.geometry?.dispose();

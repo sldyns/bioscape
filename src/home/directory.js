@@ -1,4 +1,4 @@
-import { children, getNode } from "../hierarchy.js";
+import { children, nodeNames } from "../catalog/startupIndex.js";
 import { comparisonStudies, comparisonStudyMode } from "../compare/studies.js";
 import { sceneHash } from "../exploration/state.js";
 import { pathHash } from "../navigation.js";
@@ -27,7 +27,7 @@ for (const root of specimens.keys()) collect([root]);
 export const structureImage = (id) =>
   specimens.get(id)?.image || `atlas/structures/${id}.webp`;
 function structure(id) {
-  const title = { zh: getNode(id, "zh").name, en: getNode(id, "en").name };
+  const title = nodeNames[id];
   const choices = pathsByNode.get(id).map((path) => ({
     path,
     href: pathHash(path),
@@ -111,7 +111,7 @@ function pane(path) {
     labels: path.length === 1,
   };
 }
-export function itemLink(item, choice, lang) {
+function buildItemLink(item, choice, lang) {
   if (item.kind === "compare") {
     const [left, right] = item.paths;
     return sceneHash(pathHash(left), {
@@ -120,6 +120,15 @@ export function itemLink(item, choice, lang) {
     });
   }
   return exploreSceneHash(choice.href, lang);
+}
+
+// A choice always belongs to one catalogue entry. Keep the two possible
+// scene snapshots lazy, and share them across searches, guides and returns.
+const links = { zh: new WeakMap(), en: new WeakMap() };
+export function itemLink(item, choice, lang) {
+  const cache = lang === "en" ? links.en : links.zh;
+  if (!cache.has(choice)) cache.set(choice, buildItemLink(item, choice, lang));
+  return cache.get(choice);
 }
 
 export function readFilters(hash) {
@@ -150,15 +159,23 @@ export function filterDirectory({ q, root, type, topic }) {
     if (topic && topic !== "all" && topic !== group.id) continue;
     const items = [];
     for (const item of group.items) {
-      const choices = item.choices.filter(
-        (choice) =>
-          (!root ||
-            (item.paths || [choice.path]).some((path) => path[0] === root)) &&
-          matchesSearch(choice.index, terms),
-      );
+      const choices =
+        !root && !terms.length
+          ? item.choices
+          : item.choices.filter(
+              (choice) =>
+                (!root ||
+                  (item.paths
+                    ? item.paths.some((path) => path[0] === root)
+                    : choice.path[0] === root)) &&
+                matchesSearch(choice.index, terms),
+            );
       if (!choices.length) continue;
       counts[item.kind]++;
-      if (!type || type === item.kind) items.push({ ...item, choices });
+      if (!type || type === item.kind)
+        items.push(
+          choices.length === item.choices.length ? item : { ...item, choices },
+        );
     }
     if (items.length) groups.push({ ...group, items });
   }

@@ -116,9 +116,7 @@ svg {
 .experience-bar {
   display: flex;
   justify-content: center;
-  padding: 7px 16px;
-  border-bottom: 1px solid var(--line);
-  background: #fff;
+  flex-shrink: 0;
 }
 .experience-switch {
   display: flex;
@@ -151,7 +149,7 @@ svg {
 }
 @media (min-width: 701px) {
   .atlas:has(.experience-bar) .anatomy-workspace {
-    height: calc(100svh - 160px);
+    height: calc(100svh - var(--workspace-header));
   }
 }
 .breadcrumb-current {
@@ -1315,13 +1313,10 @@ canvas:focus-visible ~ .scene-keyboard-hint {
   overscroll-behavior-x: contain;
   scroll-padding-inline: 14px;
   scrollbar-width: thin;
-  height: 47px;
+  height: 100%;
   display: flex;
   align-items: center;
-  justify-content: safe center;
-  gap: 6px;
-  border-bottom: 1px solid var(--line);
-  background: #fff;
+  gap: 3px;
 }
 .mechanism-control {
   margin-top: 24px;
@@ -1343,11 +1338,11 @@ canvas:focus-visible ~ .scene-keyboard-hint {
 }
 .cell-type-switch button {
   flex-shrink: 0;
-  padding: 7px 24px;
-  min-width: 88px;
+  padding: 8px clamp(9px, 1.1vw, 20px);
+  white-space: nowrap;
   border-radius: 7px;
   font-size: 12px;
-  color: #82828c;
+  color: #56565f;
 }
 .cell-type-switch button.guide-step,
 .cell-type-switch button.guide-exit {
@@ -1618,5 +1613,35 @@ canvas:focus-visible ~ .scene-keyboard-hint {
   .light-select select {
     padding-block: 6px;
     font-size: 12px;
+  }
+}
+
+/* CSS feedback does not hold up React, capture, or the first interaction. */
+:is(.process-loading, .model-loading, .process-scene-preparing)::before {
+  content: "";
+  display: inline-block;
+  width: 17px;
+  height: 19px;
+  margin-right: 9px;
+  vertical-align: middle;
+  border: 1.5px solid #808997;
+  border-radius: 58% 42% 52% 48%;
+  background:
+    radial-gradient(circle at 55% 52%, #4a505a 0 2px, transparent 2.5px),
+    radial-gradient(
+      ellipse at 54% 52%,
+      transparent 0 4px,
+      #808997 4.5px 5px,
+      transparent 5.5px
+    );
+}
+.atlas .process-scene-preparing {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.process-loading, .model-loading, .process-scene-preparing)::before {
+    animation: orbit 1.9s linear infinite;
   }
 }

@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { searchComparisonEntries } from "../compare/catalog.js";
-import { getNode } from "../hierarchy.js";
+import { searchStructurePaths } from "../catalog/structureSearch.js";
+import { nodeNames } from "../catalog/startupIndex.js";
 import { exploreSceneHash } from "./routes.js";
 
 export default function StructureMatches({ query, lang, follow }) {
-  const entries = useMemo(() => searchComparisonEntries(query), [query]);
+  const entries = useMemo(() => searchStructurePaths(query), [query]);
   const [limit, setLimit] = useState(12);
   const en = lang === "en";
   return (
@@ -35,7 +35,7 @@ export default function StructureMatches({ query, lang, follow }) {
                     <small>
                       {entry.trail.length
                         ? entry.trail
-                            .map((id) => getNode(id, lang).name)
+                            .map((id) => nodeNames[id][lang])
                             .join(" › ")
                         : en
                           ? "Whole specimen"

@@ -11,7 +11,7 @@ import { chromatinDetail } from "./chromatinDetails";
 import { nuclearDetail } from "./nuclearDetails";
 import { membraneDetail } from "./membraneDetails";
 import { peroxisomeDetail } from "./peroxisomeDetails";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { mergeWorldGeometry } from "./mergeWorldGeometry.js";
 export function detailModel(id, reference = null) {
   const g =
     reference ||
@@ -92,13 +92,9 @@ export function detailModel(id, reference = null) {
         assembledOnly: !!o.userData.assembledOnly,
         nonInteractive: !!o.userData.nonInteractive,
         material: o.material.clone(),
-        geometries: [],
+        meshes: [],
       });
-    bins
-      .get(key)
-      .geometries.push(
-        new THREE.BufferGeometry().copy(o.geometry).applyMatrix4(o.matrixWorld),
-      );
+    bins.get(key).meshes.push(o);
   });
   const result = new THREE.Group();
   result.userData.ownedGeometry = true;
@@ -132,9 +128,9 @@ export function detailModel(id, reference = null) {
     assembledOnly,
     nonInteractive,
     material,
-    geometries,
+    meshes,
   } of bins.values()) {
-    const m = new THREE.Mesh(mergeGeometries(geometries), material);
+    const m = new THREE.Mesh(mergeWorldGeometry(meshes), material);
     m.userData.hitId = hit;
     m.userData.cap = cap;
     m.userData.cutOnly = cutOnly;
@@ -143,7 +139,6 @@ export function detailModel(id, reference = null) {
     m.castShadow = true;
     m.receiveShadow = true;
     result.add(m);
-    geometries.forEach((x) => x.dispose());
   }
   const disposedGeometries = new Set(),
     disposedMaterials = new Set();

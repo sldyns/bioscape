@@ -28,7 +28,8 @@ import {
   featuredProcessIds,
 } from "./catalog.js";
 import { chapters } from "./topics.js";
-import HeroScene from "./HeroScene.jsx";
+import { chapterSizes, modelSizes } from "./heroImages.js";
+import HeroScene, { featured } from "./HeroScene.jsx";
 import ProcessCard from "./ProcessCard.jsx";
 import { searchProcess, normalizeHomeSearch } from "./search.js";
 import { exploreSceneHash } from "./routes.js";
@@ -60,6 +61,7 @@ export default function HomePage({
   }
   const [specimenId, setSpecimenId] = useState("cell");
   const specimen = homeModels.find((model) => model.id === specimenId);
+  const label = featured.find((model) => model.id === specimenId);
   const [category, setCategory] = useState("featured");
   const [query, setQuery] = useState("");
   const [structureQuery, setStructureQuery] = useState("");
@@ -70,6 +72,7 @@ export default function HomePage({
   useEffect(() => setActivePreview(null), [category, query, section]);
   const searchRef = useRef(null);
   const filtered = useMemo(() => {
+    if (section !== "processes") return [];
     const normalized = normalizeHomeSearch(query);
     return homeProcesses
       .map((entry) => searchProcess(entry, query))
@@ -91,7 +94,7 @@ export default function HomePage({
           ? featuredProcessIds.indexOf(a.id) - featuredProcessIds.indexOf(b.id)
           : 0,
       );
-  }, [category, query]);
+  }, [section, category, query]);
   const processSections =
     category === "all" || (category === "featured" && query.trim())
       ? homeProcessCategories
@@ -220,13 +223,14 @@ export default function HomePage({
               <div className="home-hero-actions">
                 <a
                   className="home-primary"
+                  title={specimen.title[lang]}
                   href={exploreSceneHash(specimen.href, lang)}
                   onClick={(event) => follow(event, specimen.href)}
                 >
                   <Box size={17} aria-hidden="true" />
                   {t(
-                    `探索${specimen.title.zh}`,
-                    `Explore the ${specimen.title.en.toLowerCase()}`,
+                    `探索${label.zh}`,
+                    `Explore the ${label.en.toLowerCase()}`,
                   )}
                 </a>
                 <a className="home-secondary" {...atlasLink()}>
@@ -312,7 +316,10 @@ export default function HomePage({
             <div className="home-chapters">
               {chapters.map((chapter, i) => (
                 <section className="home-chapter" key={chapter.title.en}>
-                  <CatalogImage src={assetUrl(chapter.image)} />
+                  <CatalogImage
+                    src={assetUrl(chapter.image)}
+                    sizes={chapterSizes(chapter.image)}
+                  />
                   <h2>
                     <span aria-hidden="true">0{i + 1}</span>
                     {chapter.title[lang]}
@@ -393,11 +400,10 @@ export default function HomePage({
                               <div className="home-model-media">
                                 <CatalogImage
                                   src={assetUrl(model.image)}
+                                  sizes={modelSizes}
                                   alt=""
                                   width="1000"
                                   height="1000"
-                                  loading="lazy"
-                                  decoding="async"
                                 />
                               </div>
                               <div className="home-model-info">

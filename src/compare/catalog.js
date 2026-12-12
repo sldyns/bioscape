@@ -1,10 +1,7 @@
 import {
-  indexSearchText,
-  matchesSearch,
-  normalizeSearch,
-  searchAliases,
-  searchTerms,
-} from "../catalog/search.js";
+  structurePaths,
+  searchStructurePaths,
+} from "../catalog/structureSearch.js";
 import { cellTypes, contextNotes } from "../catalog/cellTypes.js";
 import { getNode, modelNotes } from "../hierarchy.js";
 import { specializedSpecimens, specializedSpecimenIds } from "./specimens.js";
@@ -213,19 +210,14 @@ export function getComparisonChildPath(id, path, childId) {
   return normalizeComparisonPath(childId, [...entry.trail, entry.id, childId]);
 }
 
-// The legacy ID list stays canonical. The picker also needs the shared parts in
-// each specimen, so a plant search does not silently choose an animal ancestor.
-const scopedEntries = [];
-for (const root of cellTypes) {
-  const visited = new Set();
-  function visit(id, path) {
-    if (visited.has(id)) return;
-    visited.add(id);
-    scopedEntries.push(getComparisonEntry(id, path));
-    for (const child of getNode(id).children) visit(child, [...path, child]);
-  }
-  visit(root.id, [root.id]);
-}
+// Only the comparison picker needs the descriptions and context notes.
+const detailsByPath = new Map(
+  structurePaths.map((path) => [
+    path,
+    getComparisonEntry(path.id, [...path.trail, path.id]),
+  ]),
+);
+const scopedEntries = [...detailsByPath.values()];
 export const comparisonGroups = [
   ...regularCellTypes.map((type) => ({
     ...type,
@@ -281,55 +273,17 @@ export function comparisonRows(
   return rows;
 }
 
-let searchIndex;
-function indexedEntries() {
-  if (!searchIndex) {
-    searchIndex = scopedEntries.map((entry) => {
-      const names = [entry.zh, entry.en].map(normalizeSearch);
-      const aliases = searchAliases(entry.id);
-      const ancestors = entry.trail.flatMap((id) => {
-        const parent = entryById.get(id);
-        return [parent.zh, parent.en, searchAliases(id)];
-      });
-      return {
-        entry,
-        names,
-        words: names.join(" ").split(/[^\p{L}\p{N}]+/u),
-        aliases: normalizeSearch(aliases).split(/\s+/),
-        index: indexSearchText(...names, aliases, ...ancestors),
-      };
-    });
-  }
-  return searchIndex;
-}
-
 // Keep the shared "specialized" picker group and allow the atlas to scope it
 // to a particular specimen without losing that specimen's child structures.
 function inGroup(entry, group) {
   return entry.rootId === group || (entry.trail[0] ?? entry.id) === group;
 }
 
-// A named structure ranks ahead of its descendants. Keep each specimen's own
-// path for structures shared between species, including deep links from home.
 export function searchComparisonEntries(query = "", group = "") {
-  const phrase = normalizeSearch(query).replace(/\s+/g, " ");
-  if (!phrase) {
-    return scopedEntries.filter((entry) =>
-      group ? inGroup(entry, group) : !entry.trail.length,
-    );
-  }
-  const terms = searchTerms(phrase);
-  const results = [];
-  for (const { entry, names, words, aliases, index } of indexedEntries()) {
-    if ((group && !inGroup(entry, group)) || !matchesSearch(index, terms))
-      continue;
-    let rank = names.includes(phrase) ? 20 : aliases.includes(phrase) ? 10 : 0;
-    for (const term of terms) {
-      if (words.includes(term)) rank += 6;
-      else if (aliases.includes(term)) rank += 3;
-      else if (names.some((name) => name.includes(term))) rank += 2;
-    }
-    results.push({ entry, rank });
-  }
-  return results.sort((a, b) => b.rank - a.rank).map(({ entry }) => entry);
+  const include = group
+    ? (path) => inGroup(detailsByPath.get(path), group)
+    : undefined;
+  return searchStructurePaths(query, include).map((path) =>
+    detailsByPath.get(path),
+  );
 }

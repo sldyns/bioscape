@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { mergeWorldGeometry } from "./mergeWorldGeometry.js";
 import { nucleolarBody } from "./nuclearBodies";
 const TAU = Math.PI * 2,
   V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -228,17 +229,15 @@ export function nucleusAssembly() {
       bins.set(key, {
         color: o.material.color,
         cap: !!o.userData.cap,
-        geos: [],
+        meshes: [],
       });
-    bins
-      .get(key)
-      .geos.push(
-        new THREE.BufferGeometry().copy(o.geometry).applyMatrix4(o.matrixWorld),
-      );
-    o.geometry.dispose();
-    o.material.dispose();
+    bins.get(key).meshes.push(o);
   });
-  for (const { color, cap, geos } of bins.values())
-    combine(g, geos, color, "nucleolus", { cap });
+  for (const { color, cap, meshes } of bins.values())
+    mesh(g, mergeWorldGeometry(meshes), color, "nucleolus", { cap });
+  body.traverse((o) => {
+    o.geometry?.dispose();
+    o.material?.dispose();
+  });
   return g;
 }

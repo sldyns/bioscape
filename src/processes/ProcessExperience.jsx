@@ -73,17 +73,20 @@ function ProcessPlayer({
   initialState,
   onStateChange,
   onSceneReady,
-  originPath = [rootId],
+  originPath: path,
   onStructure,
   onExploreStructure,
   onStudio,
   onShare,
+  focused,
+  onFocusMode,
   renderingOwner,
 }) {
   const definition = useMemo(
     () => ({ ...baseDefinition, ...baseDefinition.contexts?.[rootId] }),
     [baseDefinition, rootId],
   );
+  const originPath = useMemo(() => path ?? [rootId], [path, rootId]);
   const conditionId = useId();
   const explanationId = `${conditionId}-explanation`;
   const [initial] = useState(() =>
@@ -341,15 +344,18 @@ function ProcessPlayer({
   function revealExplanation() {
     if (explanationSection.current) explanationSection.current.scrollTop = 0;
   }
-  function seek(value) {
-    stopPlayback.current();
-    setPlaying(false);
-    progressRef.current = value;
-    setProgress(value);
-    publishState({ progress: value }, true);
-    revealExplanation();
-    sceneApi.current?.requestRender();
-  }
+  const seek = React.useCallback(
+    (value) => {
+      stopPlayback.current();
+      setPlaying(false);
+      progressRef.current = value;
+      setProgress(value);
+      publishState({ progress: value }, true);
+      revealExplanation();
+      sceneApi.current?.requestRender();
+    },
+    [publishState],
+  );
   function togglePlayback() {
     if (playing) {
       pausePlayback();
@@ -431,10 +437,13 @@ function ProcessPlayer({
     return stop;
   }, [playing, suspended, definition, speed, segment, publishState]);
 
-  return (
-    <main className="process-workspace" data-process={definition.id}>
+  // The timeline publishes at reading cadence. Reuse the rest of the lesson
+  // within a step, with the live clock driving every pose through progressRef.
+  const catalog = useMemo(
+    () => (
       <aside
         className="process-catalog"
+        data-root-origin={originPath.length === 1}
         aria-label={t("过程步骤", "Process steps")}
       >
         <button
@@ -486,206 +495,148 @@ function ProcessPlayer({
           ))}
         </nav>
       </aside>
-      <section
-        ref={modelSection}
-        className="process-stage"
-        aria-label={t("交互过程模型", "Interactive process model")}
-      >
-        <div className="process-visual">
-          <div className="process-scene-toolbar">
-            <SceneActions
-              lang={lang}
-              ready={ready}
-              onStudio={() => {
-                pausePlayback();
-                onStudio?.();
-              }}
-              onShare={onShare}
-            />
-            <button
-              ref={readingButton}
-              className="process-reading-link"
-              aria-controls={explanationId}
-              onClick={() => {
-                pausePlayback();
-                revealExplanation();
-                explanationTitle.current?.focus({ preventScroll: true });
-                explanationSection.current?.scrollIntoView({ block: "start" });
-              }}
-            >
-              {t("本步讲解", "Step explanation")}
-              <ChevronRight size={15} aria-hidden="true" />
-            </button>
-            {definition.legend && (
-              <div
-                className="process-legend"
-                aria-label={t("颜色图例", "Color key")}
-              >
-                {definition.legend.map((item) => (
-                  <span key={item.color}>
-                    <i style={{ background: item.color }} aria-hidden="true" />
-                    {item.text[lang]}
-                  </span>
-                ))}
-              </div>
-            )}
-            <div className="process-view-tools">
-              <button
-                className={"icon-button " + (annotations ? "active" : "")}
-                aria-pressed={annotations}
-                aria-label={t("显示标签", "Show labels")}
-                onClick={() => {
-                  const next = !latest.current.annotations;
-                  setAnnotations(next);
-                  publishState({ annotations: next }, true);
-                }}
-              >
-                <Tag size={17} />
-              </button>
-              <button
-                className="icon-button"
-                aria-label={t("放大", "Zoom in")}
-                disabled={!ready}
-                onClick={() =>
-                  setZoom((v) => ({ direction: "in", key: v.key + 1 }))
-                }
-              >
-                <Plus size={17} />
-              </button>
-              <button
-                className="icon-button"
-                aria-label={t("缩小", "Zoom out")}
-                disabled={!ready}
-                onClick={() =>
-                  setZoom((v) => ({ direction: "out", key: v.key + 1 }))
-                }
-              >
-                <Minus size={17} />
-              </button>
-              <button
-                className="icon-button"
-                aria-label={t("重置视角", "Reset view")}
-                disabled={!ready}
-                onClick={() => setResetKey((v) => v + 1)}
-              >
-                <RotateCcw size={17} />
-              </button>
-            </div>
-          </div>
-          <ProcessScene
-            definition={definition}
-            rootId={rootId}
-            parameters={parameters}
-            progress={progress}
-            progressSource={progressRef}
+    ),
+    [
+      lang,
+      definition,
+      stages,
+      stageIndex,
+      onBack,
+      onStructure,
+      titleRef,
+      originPath,
+      pausePlayback,
+      seek,
+    ],
+  );
+  const visual = useMemo(
+    () => (
+      <div className="process-visual">
+        <div className="process-scene-toolbar">
+          <SceneActions
             lang={lang}
-            resetKey={resetKey}
-            zoom={zoom}
-            annotations={annotations}
-            initialView={initial.camera}
-            onViewChange={viewChanged}
-            onSceneReady={sceneReady}
-            renderingOwner={renderingOwner}
+            ready={ready}
+            onStudio={() => {
+              pausePlayback();
+              onStudio?.();
+            }}
+            onShare={onShare}
+            focused={focused}
+            onFocusMode={onFocusMode}
           />
-        </div>
-        <div className="process-transport">
-          <div className="process-playback">
-            <button
-              className="process-play"
-              disabled={!ready || suspended}
-              aria-label={
-                playing
-                  ? t("暂停", "Pause")
-                  : progress >= 1
-                    ? t("重新播放", "Replay")
-                    : t("播放", "Play")
-              }
-              onClick={togglePlayback}
-            >
-              {playing ? <Pause size={18} /> : <Play size={18} />}
-            </button>
-            <label className="sr-only" htmlFor="process-timeline">
-              {t("过程时间线", "Process timeline")}
-            </label>
-            <div className="study-timeline">
-              <input
-                id="process-timeline"
-                type="range"
-                min="0"
-                max="1000"
-                step="1"
-                value={Math.round(progress * 1000)}
-                aria-valuetext={`${conditionNote?.kind === "reference" ? conditionNote.title : stage.title[lang]}, ${clock(progress, definition.duration)}`}
-                onChange={(e) => seek(Number(e.target.value) / 1000)}
-              />
-              <span className="study-timeline-ticks" aria-hidden="true">
-                {stages.slice(1).map((s) => (
-                  <i key={s.at} style={{ left: `${s.at * 100}%` }} />
-                ))}
-              </span>
-            </div>
-            <span className="process-time">
-              {clock(progress, definition.duration)} /{" "}
-              {clock(1, definition.duration)}
+          <button
+            ref={readingButton}
+            className="process-reading-link"
+            aria-controls={explanationId}
+            onClick={() => {
+              pausePlayback();
+              revealExplanation();
+              explanationTitle.current?.focus({ preventScroll: true });
+              explanationSection.current?.scrollIntoView({ block: "start" });
+            }}
+          >
+            <span className="experience-full">
+              {t("本步讲解", "Step explanation")}
             </span>
-          </div>
-          <div className="process-reading-controls">
-            <button onClick={() => seek(0)} disabled={progress === 0}>
-              <RotateCcw size={13} />
-              {t("回到开头", "Start over")}
+            <span className="experience-short">{t("讲解", "Explain")}</span>
+            <ChevronRight size={15} aria-hidden="true" />
+          </button>
+          {definition.legend && (
+            <div
+              className="process-legend"
+              aria-label={t("颜色图例", "Color key")}
+            >
+              {definition.legend.map((item) => (
+                <span key={item.color}>
+                  <i style={{ background: item.color }} aria-hidden="true" />
+                  {item.text[lang]}
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="process-view-tools">
+            <button
+              className={"icon-button " + (annotations ? "active" : "")}
+              aria-pressed={annotations}
+              aria-label={t("显示标签", "Show labels")}
+              onClick={() => {
+                const next = !latest.current.annotations;
+                setAnnotations(next);
+                publishState({ annotations: next }, true);
+              }}
+            >
+              <Tag size={17} />
             </button>
             <button
-              type="button"
-              disabled={
-                !ready || suspended || stageStop(stages, stageIndex) <= stage.at
+              className="icon-button"
+              aria-label={t("放大", "Zoom in")}
+              disabled={!ready}
+              onClick={() =>
+                setZoom((v) => ({ direction: "in", key: v.key + 1 }))
               }
-              onClick={playStage}
-              title={t("播放本步", "Play this step")}
             >
-              <Play size={13} aria-hidden="true" />
-              {t("播放本步", "Play this step")}
-            </button>
-            <label>
-              {t("播放速度", "Speed")}
-              <select
-                value={speed}
-                onChange={(event) => {
-                  const next = Number(event.target.value);
-                  setSpeed(next);
-                  publishState({ speed: next }, true);
-                }}
-              >
-                <option value={0.5}>0.5×</option>
-                <option value={1}>1×</option>
-                <option value={1.5}>1.5×</option>
-              </select>
-            </label>
-          </div>
-          <div className="process-step-controls">
-            <button
-              className="study-action"
-              disabled={!ready || suspended}
-              onClick={openPlate}
-            >
-              {t("阶段图版", "Stage views")}
+              <Plus size={17} />
             </button>
             <button
-              disabled={stageIndex === 0}
-              onClick={() => seek(stages[stageIndex - 1].at)}
+              className="icon-button"
+              aria-label={t("缩小", "Zoom out")}
+              disabled={!ready}
+              onClick={() =>
+                setZoom((v) => ({ direction: "out", key: v.key + 1 }))
+              }
             >
-              <ChevronLeft size={14} />
-              {t("上一步", "Previous")}
+              <Minus size={17} />
             </button>
             <button
-              disabled={stageIndex === stages.length - 1}
-              onClick={() => seek(stages[stageIndex + 1].at)}
+              className="icon-button"
+              aria-label={t("重置视角", "Reset view")}
+              disabled={!ready}
+              onClick={() => setResetKey((v) => v + 1)}
             >
-              {t("下一步", "Next")}
-              <ChevronRight size={14} />
+              <RotateCcw size={17} />
             </button>
           </div>
         </div>
-      </section>
+        <ProcessScene
+          definition={definition}
+          rootId={rootId}
+          parameters={parameters}
+          progressSource={progressRef}
+          lang={lang}
+          resetKey={resetKey}
+          zoom={zoom}
+          annotations={annotations}
+          initialView={initial.camera}
+          onViewChange={viewChanged}
+          onSceneReady={sceneReady}
+          renderingOwner={renderingOwner}
+        />
+      </div>
+    ),
+    [
+      lang,
+      definition,
+      rootId,
+      ready,
+      parameters,
+      resetKey,
+      zoom,
+      annotations,
+      initial.camera,
+      viewChanged,
+      sceneReady,
+      renderingOwner,
+      explanationId,
+      pausePlayback,
+      onStudio,
+      onShare,
+      focused,
+      onFocusMode,
+      publishState,
+    ],
+  );
+  const explanation = useMemo(
+    () => (
       <aside
         id={explanationId}
         ref={explanationSection}
@@ -846,6 +797,138 @@ function ProcessPlayer({
           ))}
         </details>
       </aside>
+    ),
+    [
+      lang,
+      definition,
+      rootId,
+      originPath,
+      stageIndex,
+      stages,
+      conditionNote,
+      showConditionNote,
+      parameters,
+      related,
+      onExploreStructure,
+      pausePlayback,
+      publishState,
+      conditionId,
+      explanationId,
+    ],
+  );
+  return (
+    <main className="process-workspace" data-process={definition.id}>
+      {catalog}
+      <section
+        ref={modelSection}
+        className="process-stage"
+        aria-label={t("交互过程模型", "Interactive process model")}
+      >
+        {visual}
+        <div className="process-transport">
+          {focused && (
+            <span className="focus-stage-name">
+              {definition.title[lang]} · {stage.title[lang]}
+            </span>
+          )}
+          <div className="process-playback">
+            <button
+              className="process-play"
+              disabled={!ready || suspended}
+              aria-label={
+                playing
+                  ? t("暂停", "Pause")
+                  : progress >= 1
+                    ? t("重新播放", "Replay")
+                    : t("播放", "Play")
+              }
+              onClick={togglePlayback}
+            >
+              {playing ? <Pause size={18} /> : <Play size={18} />}
+            </button>
+            <label className="sr-only" htmlFor="process-timeline">
+              {t("过程时间线", "Process timeline")}
+            </label>
+            <div className="study-timeline">
+              <input
+                id="process-timeline"
+                type="range"
+                min="0"
+                max="1000"
+                step="1"
+                value={Math.round(progress * 1000)}
+                aria-valuetext={`${conditionNote?.kind === "reference" ? conditionNote.title : stage.title[lang]}, ${clock(progress, definition.duration)}`}
+                onChange={(e) => seek(Number(e.target.value) / 1000)}
+              />
+              <span className="study-timeline-ticks" aria-hidden="true">
+                {stages.slice(1).map((s) => (
+                  <i key={s.at} style={{ left: `${s.at * 100}%` }} />
+                ))}
+              </span>
+            </div>
+            <span className="process-time">
+              {clock(progress, definition.duration)} /{" "}
+              {clock(1, definition.duration)}
+            </span>
+          </div>
+          <div className="process-reading-controls">
+            <button onClick={() => seek(0)} disabled={progress === 0}>
+              <RotateCcw size={13} />
+              {t("回到开头", "Start over")}
+            </button>
+            <button
+              type="button"
+              disabled={
+                !ready || suspended || stageStop(stages, stageIndex) <= stage.at
+              }
+              onClick={playStage}
+              title={t("播放本步", "Play this step")}
+            >
+              <Play size={13} aria-hidden="true" />
+              {t("播放本步", "Play this step")}
+            </button>
+            <label>
+              {t("播放速度", "Speed")}
+              <select
+                value={speed}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  setSpeed(next);
+                  publishState({ speed: next }, true);
+                }}
+              >
+                <option value={0.5}>0.5×</option>
+                <option value={1}>1×</option>
+                <option value={1.5}>1.5×</option>
+              </select>
+            </label>
+          </div>
+          <div className="process-step-controls">
+            <button
+              className="study-action"
+              disabled={!ready || suspended}
+              onClick={openPlate}
+            >
+              {t("阶段图版", "Stage views")}
+            </button>
+            <button
+              disabled={stageIndex === 0}
+              onClick={() => seek(stages[stageIndex - 1].at)}
+            >
+              <ChevronLeft size={14} />
+              {t("上一步", "Previous")}
+            </button>
+            <button
+              disabled={stageIndex === stages.length - 1}
+              onClick={() => seek(stages[stageIndex + 1].at)}
+            >
+              {t("下一步", "Next")}
+              <ChevronRight size={14} />
+            </button>
+          </div>
+        </div>
+      </section>
+      {explanation}
       {plate && plate.scene === sceneApi.current && ready && !suspended && (
         <ObservationPlate
           plate={plate}

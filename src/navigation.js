@@ -1,5 +1,4 @@
-import { rootIds } from "./catalog/cellTypes.js";
-import { children } from "./hierarchy.js";
+import { children, rootIds } from "./catalog/startupIndex.js";
 import { processesByRoot, resolveProcess } from "./processes/catalog.js";
 export function parsePath(hash) {
   const values = hash

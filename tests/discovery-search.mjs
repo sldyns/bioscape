@@ -10,6 +10,7 @@ import {
   searchAliases,
 } from "../src/catalog/search.js";
 import { searchComparisonEntries as structures } from "../src/compare/catalog.js";
+import { searchStructurePaths } from "../src/catalog/structureSearch.js";
 import { homeProcesses } from "../src/home/catalog.js";
 import { searchProcess } from "../src/home/search.js";
 
@@ -53,7 +54,13 @@ for (const [query, expected] of [
   ["横管", "muscleFibreTriads"],
   ["H₂O₂", "catalase"],
 ]) {
-  assert.equal(structures(query)[0]?.id, expected, query);
+  const matches = structures(query);
+  assert.equal(matches[0]?.id, expected, query);
+  assert.deepEqual(
+    searchStructurePaths(query),
+    matches.map(({ id, zh, en, trail }) => ({ id, zh, en, trail })),
+    `Homepage results preserve the picker order and full ancestry for ${query}`,
+  );
 }
 const specialized = structures("", "specialized");
 for (const root of [
@@ -102,6 +109,26 @@ assert.equal(
 // Exercise real directory filtering, excluding the separate unfiltered sidebar.
 const directory = await mkdtemp(join(tmpdir(), "bioscape-discovery-"));
 try {
+  const browse = await build({
+    absWorkingDir: fileURLToPath(new URL("../", import.meta.url)),
+    entryPoints: ["src/home/AtlasPage.jsx", "src/home/StructureMatches.jsx"],
+    bundle: true,
+    packages: "external",
+    format: "esm",
+    outdir: directory,
+    write: false,
+    metafile: true,
+    logLevel: "silent",
+  });
+  assert.deepEqual(
+    Object.keys(browse.metafile.inputs).filter((file) =>
+      /^src\/(hierarchy|compare\/(catalog|specimens)|catalog\/(cellTypes|microbes))\.js$/.test(
+        file,
+      ),
+    ),
+    [],
+    "Browsing the atlas or searching from home must not load scene descriptions",
+  );
   const outfile = join(directory, "directory.cjs");
   await build({
     stdin: {

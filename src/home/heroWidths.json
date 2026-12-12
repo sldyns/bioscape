@@ -1,0 +1,16 @@
+{
+  "home/models/bacterium.webp": [160, 224, 288, 384, 480, 640, 1000],
+  "home/models/cell.webp": [160, 224, 288, 384, 480, 640, 800, 1000, 1400],
+  "home/models/erythrocyte.webp": [160, 224, 288, 384, 480, 640, 1000],
+  "home/models/muscleFibre.webp": [160, 224, 288, 384, 480, 640, 800, 1000],
+  "home/models/neuron.webp": [160, 224, 288, 384, 480, 1000],
+  "home/models/paramecium.webp": [160, 224, 288, 384, 480, 640, 1000],
+  "home/models/phage.webp": [160, 224, 288, 384, 480, 640, 1000],
+  "home/models/plant.webp": [160, 224, 288, 384, 480, 640, 800, 1000, 1400],
+  "home/models/rodPhotoreceptor.webp": [
+    160, 224, 288, 384, 480, 640, 800, 1000, 1400
+  ],
+  "home/models/yeast.webp": [160, 224, 288, 384, 480, 640, 800, 1000],
+  "atlas/structures/nucleosome.webp": [160, 224, 288, 384, 448],
+  "atlas/structures/mitochondria.webp": [160, 224, 288, 384, 448]
+}

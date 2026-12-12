@@ -3,14 +3,15 @@ import {
   matchesSearch,
   searchAliases,
 } from "../catalog/search.js";
-import { getNode } from "../hierarchy.js";
+import { nodeNames } from "../catalog/startupIndex.js";
 import { experienceHash } from "../navigation.js";
 import { processCategories } from "../processes/catalog.js";
 
 export { normalizeSearch as normalizeHomeSearch } from "../catalog/search.js";
 
 export function nodeKeywords(id) {
-  return [getNode(id, "zh").name, getNode(id, "en").name, searchAliases(id)];
+  const { zh, en } = nodeNames[id];
+  return [zh, en, searchAliases(id)];
 }
 
 // Index each root independently. A specimen-specific search must open the

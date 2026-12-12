@@ -19,13 +19,23 @@ import {
 import { createSceneHistorySession } from "../exploration/historySession.js";
 import { readSceneState, sceneHash } from "../exploration/state.js";
 import { parsePath, parseExperience, parseProcess } from "../navigation";
-import { getNode } from "../hierarchy";
+import { nodeNames } from "../catalog/startupIndex.js";
 import { processCatalog } from "../processes/catalog";
 import { DEFAULT_COMPARISON_STATE } from "../compare/state.js";
 
 const AtlasPage = lazy(() => import("./AtlasPage.jsx"));
 const currentIndex = () => (isIndexHash(location.hash) ? location.hash : null);
-const App = lazy(() => import("../App.jsx"));
+const App = lazy(() => {
+  // The first explicit scene request can fetch the viewer alongside its
+  // navigation shell. The lazy boundary still owns errors and recovery.
+  const shell = import("../App.jsx");
+  const hash = location.hash;
+  if (parseExperience(hash) === "structure" && !readSceneState(hash)?.compare)
+    import("../CellScene.jsx").catch(() => {});
+  else if (parseProcess(hash))
+    import("../processes/ProcessExperience.jsx").catch(() => {});
+  return shell;
+});
 const stored = (storage, key) => {
   try {
     return window[storage].getItem(key);
@@ -43,10 +53,7 @@ function describeResume(hash) {
     ? { zh: "结构对比", en: "Structure comparison" }
     : processId
       ? processCatalog[processId].title
-      : {
-          zh: getNode(path.at(-1), "zh").name,
-          en: getNode(path.at(-1), "en").name,
-        };
+      : nodeNames[path.at(-1)];
   return {
     hash,
     href: hash,
@@ -176,7 +183,7 @@ export default function HomeRouter() {
   ) : (
     <Suspense
       fallback={
-        <div role="status">
+        <div className="process-loading" role="status">
           {lang === "en" ? "Loading scene…" : "正在载入场景…"}
         </div>
       }

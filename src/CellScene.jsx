@@ -21,6 +21,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
   createSpecimenEnvironment,
   lightSpecimen,
+  fitSpecimenShadow,
 } from "./scene/specimenLighting.js";
 import { createCellModelResource } from "./scene/cellModelResource.js";
 import { makePresentation } from "./scene/presentation";
@@ -325,20 +326,15 @@ export default function CellScene({
         });
         prepared.adoptEnvironment(env);
         scene.environment = env.texture;
-        const lighting = lightSpecimen(renderer, scene, () => invalidate());
+        const lighting = lightSpecimen(renderer, scene, () => {
+          if (current) fitSpecimenShadow(key, current.parts);
+          invalidate();
+        });
         prepared.ownSetup(lighting.dispose);
         const { key } = lighting;
         prepared.ownSetup(() => key.shadow.dispose());
         key.castShadow = true;
         key.shadow.mapSize.set(2048, 2048);
-        Object.assign(key.shadow.camera, {
-          left: -7,
-          right: 7,
-          top: 7,
-          bottom: -7,
-        });
-        key.shadow.normalBias = 0.027;
-        key.shadow.bias = -0.0002;
         key.shadow.radius = 3;
         const shadowCanvas = document.createElement("canvas");
         shadowCanvas.width = 128;
@@ -390,7 +386,8 @@ export default function CellScene({
           updateAppearance;
         let current = null,
           previous = 0,
-          transition = 1,
+          entering = false,
+          entryFade,
           frameCount = 0,
           metricTime = 0,
           hoverId = null;
@@ -529,7 +526,6 @@ export default function CellScene({
         let suppressViewChange = false;
         let lastView = null;
         let captureSeparation = null;
-        let captureSettlesEntry = false;
         let capture, api;
         const readView = () =>
           readSceneView(camera, controls.target, distance());
@@ -702,8 +698,9 @@ export default function CellScene({
           facingCull.setRoot(current.root, id);
           matricesDirty = true;
           updateAppearance = createPresentationAppearance(current.root);
-          transition = reduceMotion ? 1 : 0.86;
-          current.root.scale.setScalar(transition);
+          entering = true;
+          entryFade?.cancel();
+          fitSpecimenShadow(key, current.parts);
           currentKey = live.current.viewKey;
           const saved = cameraStates.get(currentKey);
           if (saved) {
@@ -922,6 +919,7 @@ export default function CellScene({
             w = el.clientWidth,
             h = el.clientHeight;
           if (!w || !h) return;
+          const sizeChanged = w !== viewWidth || h !== viewHeight;
           viewWidth = w;
           viewHeight = h;
           if (zoomTools) {
@@ -935,7 +933,7 @@ export default function CellScene({
             rightLabelGutter = Math.max(0, w - zoomBounds.left + 8);
           }
           invalidate();
-          renderer.setSize(w, h);
+          if (sizeChanged) renderer.setSize(w, h);
           camera.aspect = w / h;
           camera.updateProjectionMatrix();
           controls.maxDistance = Math.max(24, distance() * 2);
@@ -952,6 +950,18 @@ export default function CellScene({
                 .add(controls.target);
           } else fit(true);
         };
+        // Measure the compact key only on layout changes, never after every
+        // orbit's writes to the pin and leader positions.
+        let railVisible = false;
+        const syncLabelRail = () => {
+          const height = railVisible ? labelList.offsetHeight + 12 : 0;
+          const value = height + "px";
+          if (layoutParent.style.getPropertyValue("--label-rail") !== value)
+            layoutParent.style.setProperty("--label-rail", value);
+        };
+        const railObserver = new ResizeObserver(syncLabelRail);
+        prepared.ownSetup(() => railObserver.disconnect());
+        railObserver.observe(labelList);
         const observer = new ResizeObserver(resize);
         prepared.ownSetup(() => observer.disconnect());
         observer.observe(el);
@@ -1070,9 +1080,7 @@ export default function CellScene({
           );
         });
         function animate(t) {
-          // Loading, shader preparation and moving frames keep their cadence.
-          // The settled branch cancels the reserved opportunity below.
-          renderLoop.request();
+          // Model downloads wake the loop on completion or navigation.
           if (previous === 0) {
             metricTime = t;
             frameCount = 0;
@@ -1099,6 +1107,7 @@ export default function CellScene({
           // A failed request must not render or identify the previous model as the
           // requested route. Its disabled preview remains behind the retry message.
           if (!current || currentKey !== p.viewKey) return;
+          renderLoop.request();
           if (shaderPreparing) {
             if (!shaderPreparation.ready()) return;
             el.dataset.shaderPreparationStatus = shaderPreparation.status;
@@ -1132,7 +1141,6 @@ export default function CellScene({
           if (
             !dirty &&
             !wasFitting &&
-            transition === 1 &&
             !partsMoving &&
             !highlightMoving &&
             !cameraChanged &&
@@ -1152,14 +1160,6 @@ export default function CellScene({
           dirty = false;
           partsMoving = false;
           highlightMoving = false;
-          const oldTransition = transition;
-          transition = THREE.MathUtils.lerp(transition, 1, ease);
-          if (1 - transition < 0.0001) transition = 1;
-          current.root.scale.setScalar(transition);
-          if (oldTransition !== transition) {
-            renderer.shadowMap.needsUpdate = true;
-            matricesDirty = true;
-          }
           const amount =
             p.mode === "explode" && current.parts.length > 1
               ? p.explode / 100
@@ -1221,8 +1221,10 @@ export default function CellScene({
           for (const part of current.parts) {
             const label = labelElements.get(part.userData.hitId);
             if (label) {
-              const text = getNode(part.userData.hitId, p.lang).name;
-              if (label.textContent !== text) label.textContent = text;
+              if (label.lang !== p.lang) {
+                label.textContent = getNode(part.userData.hitId, p.lang).name;
+                label.lang = p.lang;
+              }
               const visible =
                 p.labels && isStructureLabelVisible(part.userData, p.mode);
               setStyleIfChanged(label, "display", visible ? "block" : "none");
@@ -1272,7 +1274,6 @@ export default function CellScene({
               if (label.textContent !== text) label.textContent = text;
               const v = tempProjected
                 .copy(label.landmark.position)
-                .multiplyScalar(transition)
                 .project(camera);
               projectedLabels.push({
                 label,
@@ -1381,15 +1382,11 @@ export default function CellScene({
                 setAttributeIfChanged(line, "y2", y);
               });
             }
-          const railHeight =
-            compact && p.labels && projectedLabels.length
-              ? labelList.offsetHeight + 12
-              : 0;
-          if (
-            layoutParent.style.getPropertyValue("--label-rail") !==
-            `${railHeight}px`
-          )
-            layoutParent.style.setProperty("--label-rail", `${railHeight}px`);
+          const showRail = compact && p.labels && projectedLabels.length > 0;
+          if (railVisible !== showRail) {
+            railVisible = showRail;
+            syncLabelRail();
+          }
           const appearance = updateAppearance(
             p.mode,
             p.highlight || hoverId,
@@ -1423,6 +1420,16 @@ export default function CellScene({
             shaderPreparedRoots.add(current.root);
           }
           renderer.render(scene, camera);
+          // Present the final pose from the first frame. A compositor fade
+          // leaves the shadow map, picking, annotations and export in sync.
+          if (entering) {
+            entering = false;
+            if (!reduceMotion)
+              entryFade = renderer.domElement.animate?.(
+                [{ opacity: 0.72 }, { opacity: 1 }],
+                { duration: 160, easing: "ease-out" },
+              );
+          }
           el.dataset.pose = isContracted ? "contracted" : "rest";
           renderCount++;
           el.dataset.renderState = "active";
@@ -1457,8 +1464,7 @@ export default function CellScene({
           camera,
           target: controls.target,
           getFittedDistance: () => distance(),
-          canReuseLiveShadows: () =>
-            captureSeparation === null && !captureSettlesEntry,
+          canReuseLiveShadows: () => captureSeparation === null,
           fitDistance: (exportCamera) =>
             distance(true, exportCamera, captureSeparation),
           getLabels: () => {
@@ -1491,9 +1497,7 @@ export default function CellScene({
                   text: label.landmark[
                     live.current.lang === "en" ? "en" : "zh"
                   ],
-                  position: label.landmark.position
-                    .clone()
-                    .multiplyScalar(transition),
+                  position: label.landmark.position.clone(),
                   priority: -1,
                 });
               }
@@ -1608,17 +1612,8 @@ export default function CellScene({
                 : null;
             const poses = [];
             const visibility = [];
-            const entryTransition = transition;
-            const entryScale = current.root.scale.clone();
-            const entryRoot = current.root;
             try {
               captureSeparation = separation;
-              // Entry animation is a live presentation effect, not an export pose.
-              // Capture the complete specimen, including label anchors and shadows,
-              // then restore the animation exactly even if capture fails.
-              captureSettlesEntry = entryTransition !== 1;
-              transition = 1;
-              entryRoot.scale.setScalar(1);
               if (!options.background || options.background === "transparent") {
                 visibility.push([floor, floor.visible]);
                 floor.visible = false;
@@ -1646,24 +1641,20 @@ export default function CellScene({
                       : mode !== "explode";
                 });
               }
-              if (matricesDirty || separation !== null || captureSettlesEntry)
+              if (matricesDirty || separation !== null)
                 scene.updateMatrixWorld();
               return prepare
                 ? capture.prepareFrame(options)
                 : capture.captureFrame(options);
             } finally {
               captureSeparation = null;
-              transition = entryTransition;
-              entryRoot.scale.copy(entryScale);
               for (const [part, position, scale] of poses) {
                 part.position.copy(position);
                 part.scale.copy(scale);
               }
               for (const [object, visible] of visibility)
                 object.visible = visible;
-              if (separation !== null || captureSettlesEntry)
-                scene.updateMatrixWorld();
-              captureSettlesEntry = false;
+              if (separation !== null) scene.updateMatrixWorld();
             }
           },
         };
@@ -1693,8 +1684,10 @@ export default function CellScene({
           detailLoader.dispose();
           loadingLabel.remove();
           pickingIndex.dispose();
+          entryFade?.cancel();
           renderLoop.dispose();
           observer.disconnect();
+          railObserver.disconnect();
           document.removeEventListener("visibilitychange", visibilityChanged);
           controls.removeEventListener("change", orbitChanged);
           disposeOrbitControls(controls);

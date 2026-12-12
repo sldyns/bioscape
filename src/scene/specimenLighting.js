@@ -58,20 +58,23 @@ export function createSpecimenEnvironment(renderer) {
 // separates overlapping edges without changing the specimen's material IDs.
 export function lightSpecimen(renderer, scene, invalidate) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  const sky = new THREE.HemisphereLight(0xe4f1f5, 0xa89b87, 0.62);
-  const key = new THREE.DirectionalLight(0xfff2df, 2.65);
-  const rim = new THREE.DirectionalLight(0xd0e9f6, 1.25);
+  const sky = new THREE.HemisphereLight(0xe8efff, 0xb4a497, 0.57);
+  const key = new THREE.DirectionalLight(0xfff3e6, 2.78);
+  const rim = new THREE.DirectionalLight(0xd6e6ff, 1.48);
   rim.position.set(4.7, 3, -4.3);
   scene.add(sky, key, rim);
   function apply(mode) {
     const side = mode === "side";
     if (side) key.position.set(-7.5, 2.4, 1.5);
     else key.position.set(-5.8, 6.2, 4.1);
+    // The widest exploded structures extend beyond the unit-length lighting
+    // rig. Moving a directional light outward preserves its incidence angle.
+    key.position.setLength(20);
     key.updateMatrixWorld();
-    key.intensity = side ? 3.15 : 2.65;
-    sky.intensity = side ? 0.39 : 0.66;
-    rim.intensity = side ? 1.65 : 1.25;
-    scene.environmentIntensity = side ? 0.43 : 0.62;
+    key.intensity = side ? 3.2 : 2.78;
+    sky.intensity = side ? 0.37 : 0.57;
+    rim.intensity = side ? 1.82 : 1.48;
+    scene.environmentIntensity = side ? 0.42 : 0.56;
     scene.environmentRotation.y = side ? -0.55 : 0;
     renderer.toneMappingExposure = side ? 1.0 : 1.04;
   }
@@ -82,4 +85,49 @@ export function lightSpecimen(renderer, scene, invalidate) {
     invalidate();
   });
   return { key, dispose };
+}
+
+// Fit once per presentation and light direction. Translation between the two
+// endpoint boxes stays inside their convex hull, including intermediate poses
+// in a recording. Orbiting the camera does not invalidate this shadow map.
+export function fitSpecimenShadow(key, parts) {
+  const { shadow } = key;
+  const { camera } = shadow;
+  shadow.updateMatrices(key);
+  const bounds = new THREE.Box3();
+  const box = new THREE.Box3();
+  const include = () =>
+    bounds.union(box.applyMatrix4(camera.matrixWorldInverse));
+  for (const { userData: data } of parts) {
+    if (data.frameBounds.isEmpty()) continue;
+    box.copy(data.frameBounds);
+    include();
+    box.copy(data.frameBounds).translate(data.offset);
+    include();
+    if (data.hitId === "phageSheath") {
+      // Include the widened sheath even if the extended model is selected.
+      box.copy(data.frameBounds);
+      for (const point of [box.min, box.max]) {
+        point.x += (point.x - data.home.x) * 0.4;
+        point.z += (point.z - data.home.z) * 0.4;
+      }
+      include();
+    }
+  }
+  if (bounds.isEmpty())
+    bounds.set(new THREE.Vector3(-7, -7, -20), new THREE.Vector3(7, 7, -0.1));
+  const { min, max } = bounds.expandByScalar(0.14);
+  camera.left = min.x;
+  camera.right = max.x;
+  camera.bottom = min.y;
+  camera.top = max.y;
+  camera.near = Math.max(0.01, -max.z);
+  camera.far = Math.max(camera.near + 0.1, -min.z);
+  camera.updateProjectionMatrix();
+  const texelSize = Math.max(
+    (max.x - min.x) / shadow.mapSize.x,
+    (max.y - min.y) / shadow.mapSize.y,
+  );
+  shadow.normalBias = 3 * texelSize;
+  shadow.bias = (-0.8 * texelSize) / (camera.far - camera.near);
 }

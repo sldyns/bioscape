@@ -7,6 +7,11 @@ import { createDetailLoader } from "../src/scene/detailLoader";
 import { createCellLoader } from "../src/scene/cellLoader";
 import { detailModel } from "../src/scene/detailModels";
 import { loadDetailModel } from "../src/scene/loadDetailModel";
+import {
+  fitSpecimenShadow,
+  lightSpecimen,
+} from "../src/scene/specimenLighting.js";
+import { setSpecimenLight } from "../src/scene/lightingPreference.js";
 import { makePresentation } from "../src/scene/presentation";
 import { explodedFitDistance } from "../src/scene/viewFraming";
 import { supportsExplosion } from "../src/scene/viewCapabilities";
@@ -331,6 +336,9 @@ assert.deepEqual(parsePath("#/unknown/cell"), ["cell"]);
 assert.deepEqual(parsePath(""), ["cell"]);
 let detailCount = 0,
   meshes = 0;
+const lighting = lightSpecimen({}, new THREE.Scene(), () => {});
+lighting.key.shadow.mapSize.set(2048, 2048);
+let maxShadowArea = 0;
 for (const id of Object.keys(children)) {
   let detail = await loadDetailModel(id);
   if (detail) {
@@ -369,6 +377,37 @@ for (const id of Object.keys(children)) {
   for (const part of view.parts) {
     assert.ok(part.userData.labelAnchor.toArray().every(Number.isFinite));
     assert.ok(part.userData.offset.toArray().every(Number.isFinite));
+  }
+  for (const mode of ["soft", "side"]) {
+    setSpecimenLight(mode);
+    fitSpecimenShadow(lighting.key, view.parts);
+    const camera = lighting.key.shadow.camera;
+    const area = (camera.right - camera.left) * (camera.top - camera.bottom);
+    maxShadowArea = Math.max(maxShadowArea, area);
+    assert.ok(area > 0 && camera.near > 0 && camera.far > camera.near);
+    for (const { userData: data } of view.parts) {
+      if (data.frameBounds.isEmpty()) continue;
+      for (const x of [data.frameBounds.min.x, data.frameBounds.max.x])
+        for (const y of [data.frameBounds.min.y, data.frameBounds.max.y])
+          for (const z of [data.frameBounds.min.z, data.frameBounds.max.z])
+            for (const amount of [0, 1]) {
+              const point = new THREE.Vector3(x, y, z).addScaledVector(
+                data.offset,
+                amount,
+              );
+              if (data.hitId === "phageSheath" && amount === 0) {
+                point.x += (point.x - data.home.x) * 0.4;
+                point.z += (point.z - data.home.z) * 0.4;
+              }
+              assert.ok(
+                point
+                  .project(camera)
+                  .toArray()
+                  .every((v) => Math.abs(v) < 1),
+                id + " clipped shadow in " + mode,
+              );
+            }
+    }
   }
   if (view.parts.length > 1) {
     for (const aspect of [0.45, 1.2])
@@ -434,6 +473,8 @@ const boxes = Object.entries(model.groups)
 const points = model.groups.cytoplasm.children[0],
   matrix = new THREE.Matrix4(),
   point = new THREE.Vector3();
+lighting.dispose();
+console.log("Largest fitted shadow area:", maxShadowArea.toFixed(2));
 for (let i = 0; i < points.count; i++) {
   points.getMatrixAt(i, matrix);
   point.setFromMatrixPosition(matrix);

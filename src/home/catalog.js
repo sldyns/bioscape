@@ -1,5 +1,4 @@
-import { cellTypes } from "../catalog/cellTypes.js";
-import { children, getNode } from "../hierarchy.js";
+import { nodeNames, rootIds } from "../catalog/startupIndex.js";
 import { experienceHash } from "../navigation.js";
 import {
   processCatalog,
@@ -84,36 +83,19 @@ const modelIntroductions = {
   },
 };
 
-export const homeModels = cellTypes.map(({ id }) => ({
+export const homeModels = rootIds.map((id) => ({
   id,
-  title: bilingual(getNode(id, "zh").name, getNode(id, "en").name),
+  title: nodeNames[id],
   ...modelIntroductions[id],
   image: `home/models/${id}.webp`,
   href: `#/${id}`,
 }));
 
-export const specimenGroups = [
-  {
-    title: bilingual("动物和植物细胞", "Animal & plant cells"),
-    ids: ["cell", "plant"],
-  },
-  {
-    title: bilingual("单细胞生物与病毒", "Single-celled organisms & viruses"),
-    ids: ["bacterium", "yeast", "paramecium", "phage"],
-  },
-  {
-    title: bilingual("动物特化细胞", "Specialized animal cells"),
-    ids: ["erythrocyte", "neuron", "rodPhotoreceptor", "muscleFibre"],
-  },
-];
+export { specimenGroups } from "../catalog/specimenGroups.js";
 
 export const homepageMetrics = {
-  modelCount: cellTypes.length,
-  structureCount: new Set([
-    ...cellTypes.map(({ id }) => id),
-    ...Object.keys(children),
-    ...Object.values(children).flat(),
-  ]).size,
+  modelCount: rootIds.length,
+  structureCount: Object.keys(nodeNames).length,
   processCount: Object.keys(processCatalog).length,
 };
 

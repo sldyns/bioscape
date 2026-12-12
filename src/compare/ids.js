@@ -1,6 +1,4 @@
-import { cellTypes } from "../catalog/cellTypes.js";
-import { children } from "../hierarchy.js";
-import { specializedSpecimens, specializedSpecimenIds } from "./specimens.js";
+import { children, rootIds } from "../catalog/startupIndex.js";
 
 // Shared-state validation needs IDs, not the comparison directory's bilingual
 // descriptions, references, ancestry records, and search groups. Keep its exact
@@ -13,14 +11,9 @@ function visit(id) {
   comparisonIds.push(id);
   for (const child of children[id] || []) visit(child);
 }
-for (const root of cellTypes)
-  if (!specializedSpecimenIds.has(root.id)) visit(root.id);
-for (const specimen of specializedSpecimens) {
-  comparisonIds.push(specimen.id);
-  for (const part of specimen.parts) comparisonIds.push(part.id);
-}
+for (const id of rootIds) visit(id);
 
-const roots = new Set(cellTypes.map(({ id }) => id));
+const roots = new Set(rootIds);
 // Context is optional in older links. Validate a supplied full route against the
 // live hierarchy; a matching terminal ID alone does not establish its species.
 export function normalizeComparisonPath(id, path) {

@@ -60,43 +60,76 @@ export function thylakoidField(samples, p) {
   }
   return value;
 }
-function classify(x, z, single) {
-  if (single) return "granum";
-  return Math.abs(x) > 0.42 || (Math.abs(x) > 0.31 && z > 0.06)
-    ? "granum"
-    : "stromaLamella";
-}
+// splitSection already produces an exact index. Renumber each part in order
+// of first use, retaining shared border vertices in both parts. Expanding to
+// triangle soup and hashing every attribute again would give the same order.
 function partition(geometry, single) {
-  const src = geometry.index ? geometry.toNonIndexed() : geometry;
-  const bins = {
-    granum: { position: [], normal: [], uv: [] },
-    stromaLamella: { position: [], normal: [], uv: [] },
-  };
-  const p = src.attributes.position;
-  for (let i = 0; i < p.count; i += 3) {
-    const id = classify(
-      (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3,
-      (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3,
-      single,
-    );
-    for (const [name, attr] of Object.entries(src.attributes))
-      for (let j = 0; j < 3; j++)
-        for (let k = 0; k < attr.itemSize; k++)
-          bins[id][name].push(attr.array[(i + j) * attr.itemSize + k]);
+  exactIndexGeometry(geometry);
+  const indices = geometry.index.array,
+    p = geometry.attributes.position;
+  if (!indices.length) {
+    geometry.dispose();
+    return [];
   }
-  if (src !== geometry) src.dispose();
+  if (single) return [["granum", geometry]];
+
+  const granum = new Uint8Array(indices.length / 3);
+  let granumCount = 0;
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = indices[i],
+      b = indices[i + 1],
+      c = indices[i + 2];
+    const x = Math.abs((p.getX(a) + p.getX(b) + p.getX(c)) / 3);
+    const z = (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3;
+    if (x > 0.42 || (x > 0.31 && z > 0.06)) {
+      granum[i / 3] = 1;
+      granumCount += 3;
+    }
+  }
+  if (!granumCount) return [["stromaLamella", geometry]];
+  if (granumCount === indices.length) return [["granum", geometry]];
+
+  const remap = new Uint32Array(p.count),
+    original = new Uint32Array(p.count);
+  function extract(kind, count) {
+    remap.fill(0);
+    const local = new Uint32Array(count);
+    let unique = 0,
+      cursor = 0;
+    for (let t = 0; t < granum.length; t++) {
+      if (granum[t] !== kind) continue;
+      for (let k = 0; k < 3; k++) {
+        const vertex = indices[t * 3 + k];
+        if (!remap[vertex]) {
+          original[unique] = vertex;
+          remap[vertex] = ++unique;
+        }
+        local[cursor++] = remap[vertex] - 1;
+      }
+    }
+    const part = new T.BufferGeometry();
+    for (const [name, attr] of Object.entries(geometry.attributes)) {
+      const size = attr.itemSize,
+        values = new Float32Array(unique * size);
+      for (let i = 0; i < unique; i++)
+        for (let k = 0; k < size; k++)
+          values[i * size + k] = attr.array[original[i] * size + k];
+      part.setAttribute(name, new T.BufferAttribute(values, size));
+    }
+    part.setIndex(
+      new T.BufferAttribute(
+        unique <= 65535 ? new Uint16Array(local) : local,
+        1,
+      ),
+    );
+    return part;
+  }
+  const result = [
+    ["granum", extract(1, granumCount)],
+    ["stromaLamella", extract(0, indices.length - granumCount)],
+  ];
   geometry.dispose();
-  return Object.entries(bins)
-    .filter(([, b]) => b.position.length)
-    .map(([id, b]) => {
-      const geo = new T.BufferGeometry();
-      for (const [key, arr] of Object.entries(b))
-        geo.setAttribute(
-          key,
-          new T.Float32BufferAttribute(arr, key === "uv" ? 2 : 3),
-        );
-      return [id, exactIndexGeometry(geo)];
-    });
+  return result;
 }
 function cutRim(samples, half, z) {
   const positions = [],
@@ -139,14 +172,12 @@ function cutRim(samples, half, z) {
     }
   const geo = new T.BufferGeometry();
   geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+  // Match the position, normal, uv layout of the membrane sections.
+  geo.computeVertexNormals();
   geo.setAttribute(
     "uv",
-    new T.Float32BufferAttribute(
-      new Float32Array((positions.length / 3) * 2),
-      2,
-    ),
+    new T.BufferAttribute(new Float32Array((positions.length / 3) * 2), 2),
   );
-  geo.computeVertexNormals();
   return geo;
 }
 export function thylakoidNetwork({ single = false, leaf = false } = {}) {

@@ -13,6 +13,27 @@ export function annotationNumbers(labels, lang) {
   });
 }
 
+// The same offsets are tried in the same order for every frame of a lesson.
+// Share them across markers, including the four outward-facing quadrants.
+const markerOffsets = (x, y) => [
+  [x, y],
+  [-x, y],
+  [x, -y],
+  [0, -32],
+  [0, 32],
+  [-38, 0],
+  [38, 0],
+];
+const leftOffsets = [markerOffsets(-20, -18), markerOffsets(-20, 18)];
+const rightOffsets = [markerOffsets(20, -18), markerOffsets(20, 18)];
+const notationOffsets = [
+  [0, 0],
+  [0, -24],
+  [0, 24],
+  [-28, 0],
+  [28, 0],
+];
+
 export function placeLabel(
   anchor,
   size,
@@ -21,71 +42,53 @@ export function placeLabel(
   numbered,
   protectedAnchors = [],
 ) {
-  const signX = anchor.x < viewport.width / 2 ? -1 : 1;
-  const signY = anchor.y < viewport.height / 2 ? -1 : 1;
+  const side = anchor.x < viewport.width / 2 ? leftOffsets : rightOffsets;
   const candidates = numbered
-    ? [
-        [signX * 20, signY * 18],
-        [-signX * 20, signY * 18],
-        [signX * 20, -signY * 18],
-        [0, -32],
-        [0, 32],
-        [-38, 0],
-        [38, 0],
-      ]
-    : [
-        [0, 0],
-        [0, -24],
-        [0, 24],
-        [-28, 0],
-        [28, 0],
-      ];
+    ? side[anchor.y < viewport.height / 2 ? 0 : 1]
+    : notationOffsets;
+  const halfWidth = size.width / 2,
+    halfHeight = size.height / 2;
   let fallback = null;
-  for (const [dx, dy] of candidates) {
-    const x = anchor.x + dx,
-      y = anchor.y + dy;
-    const rect = {
-      left: x - size.width / 2,
-      right: x + size.width / 2,
-      top: y - size.height / 2,
-      bottom: y + size.height / 2,
-    };
+  candidate: for (const offset of candidates) {
+    const x = anchor.x + offset[0],
+      y = anchor.y + offset[1];
+    const left = x - halfWidth,
+      right = x + halfWidth;
+    const top = y - halfHeight,
+      bottom = y + halfHeight;
     if (
-      rect.left < 8 ||
-      rect.right > viewport.width - 8 ||
-      rect.top < 8 ||
-      rect.bottom > viewport.height - 8
+      left < 8 ||
+      right > viewport.width - 8 ||
+      top < 8 ||
+      bottom > viewport.height - 8
     )
       continue;
-    if (
-      occupied.some(
-        (other) =>
-          rect.left < other.right + 5 &&
-          rect.right > other.left - 5 &&
-          rect.top < other.bottom + 5 &&
-          rect.bottom > other.top - 5,
+    for (const other of occupied) {
+      if (
+        left < other.right + 5 &&
+        right > other.left - 5 &&
+        top < other.bottom + 5 &&
+        bottom > other.top - 5
       )
-    )
-      continue;
-    const placement = { x, y, rect };
-    // Keep a valid position when every existing candidate covers a target.
-    // This preserves the old local fallback, not a global visibility guarantee.
-    fallback ??= placement;
-    // Short notation keeps its existing placement. Numbered markers leave a
-    // small gap around other active targets so their leader ends stay legible.
-    if (
-      numbered &&
-      protectedAnchors.some(
-        (other) =>
+        continue candidate;
+    }
+    // Allocate a rectangle only for a usable candidate. Keep the first such
+    // position as a fallback when every alternative would cover a target.
+    if (numbered) {
+      for (const other of protectedAnchors) {
+        if (
           other !== anchor &&
-          other.x >= rect.left - 3 &&
-          other.x <= rect.right + 3 &&
-          other.y >= rect.top - 3 &&
-          other.y <= rect.bottom + 3,
-      )
-    )
-      continue;
-    return placement;
+          other.x >= left - 3 &&
+          other.x <= right + 3 &&
+          other.y >= top - 3 &&
+          other.y <= bottom + 3
+        ) {
+          fallback ??= { x, y, rect: { left, right, top, bottom } };
+          continue candidate;
+        }
+      }
+    }
+    return { x, y, rect: { left, right, top, bottom } };
   }
   return fallback;
 }

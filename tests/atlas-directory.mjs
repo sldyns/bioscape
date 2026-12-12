@@ -253,6 +253,20 @@ function results(filters) {
 }
 assert.deepEqual(filterDirectory(empty).counts, counts);
 exact(results({ topic: "all" }).map(key), cards.map(key), "all");
+// A stable identity lets the grid skip unchanged cards on every keystroke.
+// Narrowing paths must never mutate the canonical entry or a guide link.
+for (const filters of [{ topic: "all" }, { q: "细胞" }, { type: "process" }]) {
+  for (const item of results(filters)) {
+    const source = byKey.get(key(item));
+    if (item.choices.length === source.choices.length) {
+      assert.equal(item, source, key(item));
+    } else {
+      assert.notEqual(item, source, key(item));
+      for (const choice of item.choices)
+        assert.ok(source.choices.includes(choice));
+    }
+  }
+}
 for (const root of rootIds) {
   // Count each card once, even with several paths or two matching panes.
   const structureIds = [
@@ -308,6 +322,7 @@ assert.deepEqual(
   matches[0].choices.map((c) => c.path),
   [["yeast"]],
 );
+assert.ok(byKey.get("process:translation").choices.length > 1);
 assert.equal(results({ q, root: "cell" }).length, 0);
 const translation = homeProcesses.find((p) => p.id === "translation");
 assert.equal(searchProcess(translation, q).href, matches[0].choices[0].href);

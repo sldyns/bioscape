@@ -1,7 +1,7 @@
 import { ribosomeBody } from "./ribosomeDetails";
 import * as THREE from "three";
 import { implicitMembrane, splitSection } from "./implicitMembrane";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { mergeWorldGeometry } from "./mergeWorldGeometry.js";
 const TAU = Math.PI * 2,
   V = (x, y, z) => new THREE.Vector3(x, y, z);
 function add(g, geometry, color, id, cap = false) {
@@ -213,18 +213,13 @@ export function mergeER(g) {
         id: o.userData.hitId,
         color: o.material.color.clone(),
         cap: !!o.userData.cap,
-        geos: [],
+        meshes: [],
       });
-    bins
-      .get(key)
-      .geos.push(
-        new THREE.BufferGeometry().copy(o.geometry).applyMatrix4(o.matrixWorld),
-      );
+    bins.get(key).meshes.push(o);
   });
   const result = new THREE.Group();
   for (const b of bins.values()) {
-    add(result, mergeGeometries(b.geos), b.color, b.id, b.cap);
-    b.geos.forEach((x) => x.dispose());
+    add(result, mergeWorldGeometry(b.meshes), b.color, b.id, b.cap);
   }
   g.traverse((o) => {
     o.geometry?.dispose();

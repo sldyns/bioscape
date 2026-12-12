@@ -1,4 +1,5 @@
 import { bufferPreparationHook } from "./scripts/rendererBufferPreparation.mjs";
+import { heroSizes, posterSrcSet } from "./src/home/heroImages.js";
 import { defineConfig } from "vite";
 import { readdirSync, readFileSync, unlinkSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -16,6 +17,33 @@ export default defineConfig({
   optimizeDeps: { entries: ["index.html"] },
   plugins: [
     bufferPreparationHook(),
+    {
+      name: "first-specimen",
+      // Discover the cover while the JS modules are in flight. Atlas and
+      // shared scene URLs must never pay for an unused homepage cover.
+      transformIndexHtml() {
+        const poster = "./home/models/cell.webp";
+        // After the stylesheet, before the first React render. Keep the
+        // initial bandwidth available for the interactive controls.
+        return [
+          {
+            tag: "script",
+            injectTo: "head",
+            children: `if (["", "#", "#/"].includes(location.hash)) {
+            const link = document.createElement("link");
+            if ("imageSrcset" in link) {
+              link.rel = "preload";
+              link.as = "image";
+              link.fetchPriority = "high";
+              link.imageSizes = ${JSON.stringify(heroSizes)};
+              link.imageSrcset = ${JSON.stringify(posterSrcSet(poster))};
+              document.head.append(link);
+            }
+          }`,
+          },
+        ];
+      },
+    },
     {
       name: "release-files",
       configureServer(server) {
