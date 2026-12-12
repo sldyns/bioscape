@@ -32,7 +32,12 @@ async function main() {
     for (const child of children[id] || []) visit([...parts, child]);
   }
   for (const root of rootIds) visit([root]);
-  const ids = values.ids ? values.ids.split(",") : [...paths.keys()];
+  const { structurePosterId } = await import("../../src/home/heroImages.js");
+  const requested = values.ids ? values.ids.split(",") : [...paths.keys()];
+  // Custom output directories can still inspect each route independently.
+  const ids = values.out
+    ? requested
+    : [...new Set(requested.map(structurePosterId))];
   for (const id of ids) {
     if (!paths.has(id)) throw new Error("Unknown structure: " + id);
   }

@@ -24,15 +24,20 @@ import { nodeNames } from "../catalog/startupIndex.js";
 import { homeModels } from "./catalog.js";
 import CatalogImage from "./CatalogImage.jsx";
 import {
-  directory,
   directoryHash,
-  filterDirectory,
   itemLink,
   kinds,
   readFilters,
   structureImage,
 } from "./directory.js";
-import { chapters } from "./topics.js";
+import { chapters } from "./chapters.js";
+import {
+  browseDirectory,
+  choiceLabel,
+  displayChoices,
+  partsFor,
+  shelves,
+} from "./browse.js";
 import "./atlas.css";
 
 const covers = {
@@ -50,11 +55,13 @@ const covers = {
   microbes: "phage",
 };
 const labels = {
+  specimen: { zh: "标本", en: "Specimens" },
   structure: { zh: "结构", en: "Structures" },
   process: { zh: "生命过程", en: "Processes" },
   compare: { zh: "并排比较", en: "Comparisons" },
 };
 const symbols = {
+  specimen: <Box size={15} aria-hidden="true" />,
   structure: <Box size={15} aria-hidden="true" />,
   process: <Play size={15} aria-hidden="true" />,
   compare: <Columns2 size={15} aria-hidden="true" />,
@@ -121,9 +128,9 @@ function TopicCard({ group, lang, link }) {
               if (!n) return null;
               const noun =
                 lang === "zh"
-                  ? ["结构", "过程", "对比"][i]
-                  : ["structure", "process", "comparison"][i] +
-                    (n > 1 ? (i === 1 ? "es" : "s") : "");
+                  ? ["标本", "结构", "过程", "对比"][i]
+                  : ["specimen", "structure", "process", "comparison"][i] +
+                    (n > 1 ? (i === 2 ? "es" : "s") : "");
               return n + "\u00a0" + noun;
             })
             .filter(Boolean)
@@ -144,22 +151,15 @@ const ItemCard = memo(function ItemCard({
   onSelect,
   showThumb,
 }) {
-  const { kind, title, images, choices } = item;
+  const { kind, title } = item;
+  const choices = displayChoices(item);
   const key = itemKey(item);
   const choice = choices.find((c) => c.href === selected) || choices[0];
-  const part = (id) => nodeNames[id][lang];
-  const context = ({ path }) =>
-    (kind === "process" || path.length === 1 ? path : path.slice(0, -1))
-      .map(part)
-      .join(" › ");
-  const description =
-    kind === "compare"
-      ? item.paths.map((path) => part(path.at(-1))).join(" / ")
-      : kind === "structure" && choice.path.length === 1
-        ? lang === "zh"
-          ? "整体标本"
-          : "Whole specimen"
-        : context(choice);
+  const description = choiceLabel(item, choice, lang);
+  const node = choice.path.at(-1);
+  const images = kind === "structure" ? [structureImage(node)] : item.images;
+  const [open, setOpen] = useState(false);
+  const parts = item.details ? partsFor(choice) : [];
   return (
     <article className="subject-item">
       <a
@@ -186,31 +186,107 @@ const ItemCard = memo(function ItemCard({
         </div>
         <h3>{title[lang]}</h3>
       </a>
-      {choices.length > 1 ? (
-        <div className="subject-options">
-          <span aria-hidden="true">{description}</span>
-          <select
-            value={choice.href}
-            title={description}
+      <div className="subject-meta">
+        {choices.length > 1 ? (
+          <div className="subject-options">
+            <span aria-hidden="true">{description}</span>
+            <select
+              value={choice.href}
+              title={description}
+              aria-label={
+                title[lang] +
+                (lang === "zh" ? "的标本与视图" : " · specimen and view")
+              }
+              onChange={(event) => onSelect(key, event.target.value)}
+            >
+              {choices.map((c) => (
+                <option value={c.href} key={c.href}>
+                  {choiceLabel(item, c, lang)}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={14} aria-hidden="true" />
+          </div>
+        ) : (
+          <p title={description}>{description}</p>
+        )}
+        {parts.length > 0 && (
+          <button
+            type="button"
+            className="subject-more"
+            aria-haspopup="dialog"
             aria-label={
-              title[lang] + (lang === "zh" ? "的进入路径" : " · choose path")
+              lang === "zh"
+                ? "查看" + title.zh + "的细节"
+                : title.en + " details"
             }
-            onChange={(event) => onSelect(key, event.target.value)}
+            onClick={() => setOpen(true)}
           >
-            {choices.map((c) => (
-              <option value={c.href} key={c.href}>
-                {context(c)}
-              </option>
-            ))}
-          </select>
-          <ChevronDown size={14} aria-hidden="true" />
-        </div>
-      ) : (
-        <p title={description}>{description}</p>
+            {lang === "zh" ? "细节" : "Details"}
+            <ChevronRight size={13} />
+          </button>
+        )}
+      </div>
+      {open && (
+        <PartList
+          title={title[lang]}
+          lang={lang}
+          context={description}
+          parts={parts}
+          onClose={() => setOpen(false)}
+        />
       )}
     </article>
   );
 });
+// Local views are links, not another wall of thumbnails. Only mount the
+// chosen specimen's list on demand, with native modal focus and Escape.
+function PartList({ title, lang, context, parts, onClose }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="subject-parts"
+      aria-labelledby="part-heading"
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === ref.current) ref.current.close();
+      }}
+    >
+      <div>
+        <header>
+          <div>
+            <h2 id="part-heading">{title}</h2>
+            <p>{context}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => ref.current.close()}
+            aria-label={lang === "zh" ? "关闭" : "Close"}
+          >
+            <X size={18} />
+          </button>
+        </header>
+        {parts.map(({ part, option }) => (
+          <a key={option.href} href={itemLink(part, option, lang)}>
+            <span>
+              {part.title[lang]}
+              {parts.some((p) => p.part === part && p.option !== option) && (
+                <small> · {nodeNames[option.path.at(-2)][lang]}</small>
+              )}
+            </span>
+            <ChevronRight size={15} />
+          </a>
+        ))}
+      </div>
+    </dialog>
+  );
+}
 // For long result sets, defer only the artwork in distant groups. Every
 // anchor, text label and path control remains in layout for browser find,
 // keyboard navigation and pixel-exact returns from the scene.
@@ -257,9 +333,9 @@ export default function AtlasPage({
   const t = (zh, en) => (lang === "en" ? en : zh);
   const filters = useMemo(() => readFilters(hash), [hash]);
   const { topic, root, type, q } = filters;
-  const active = directory.find((group) => group.id === topic);
+  const active = shelves.find((group) => group.id === topic);
   const { groups, counts, total } = useMemo(
-    () => filterDirectory(filters),
+    () => browseDirectory(filters),
     [filters],
   );
   const overview = !topic && !root && !type && !q.trim();
@@ -301,16 +377,17 @@ export default function AtlasPage({
     )
       return;
     event.preventDefault();
+    const origin = anchor.closest("article")?.querySelector("a[id]") || anchor;
     history.replaceState(
       {
         directory: {
           paths,
-          focus: anchor.id,
+          focus: origin.id,
           top: window.scrollY,
           width: window.innerWidth,
           height: window.innerHeight,
-          offset: anchor.closest("main")
-            ? anchor.getBoundingClientRect().top
+          offset: origin.closest("main")
+            ? origin.getBoundingClientRect().top
             : null,
         },
       },
@@ -358,7 +435,7 @@ export default function AtlasPage({
   const changePath = useCallback((key, href) => {
     setPaths((previous) => ({ ...previous, [key]: href }));
   }, []);
-  // In a topic, separate the three ways to study it. A cross-topic
+  // In a topic, separate each way to study it. A cross-topic
   // search instead groups by subject so that names retain their context.
   const sections =
     active && !type
@@ -422,13 +499,18 @@ export default function AtlasPage({
                 ? active.question[lang]
                 : overview
                   ? t(
-                      `${directory.length} 个主题，${total} 个探索条目`,
-                      `${directory.length} topics, ${total} entries`,
+                      `${shelves.length} 个主题，${total} 个探索条目`,
+                      `${shelves.length} topics, ${total} entries`,
                     )
-                  : t(
-                      `找到 ${total} 个条目`,
-                      `${total} ${total === 1 ? "entry" : "entries"}`,
-                    )}
+                  : type === "structure" && !q.trim()
+                    ? t(
+                        `${total} 个核心结构`,
+                        `${total} core ${total === 1 ? "structure" : "structures"}`,
+                      )
+                    : t(
+                        `找到 ${total} 个条目`,
+                        `${total} ${total === 1 ? "entry" : "entries"}`,
+                      )}
             </p>
           </div>
           <div className="subject-search">
@@ -438,7 +520,7 @@ export default function AtlasPage({
               type="search"
               value={q}
               maxLength={120}
-              placeholder={t("搜索结构、过程或比较", "Search the atlas")}
+              placeholder={t("搜索标本、结构、局部或过程", "Search the atlas")}
               aria-label={t("搜索图鉴", "Search the atlas")}
               onChange={(event) => update({ q: event.target.value })}
             />
@@ -487,15 +569,26 @@ export default function AtlasPage({
             <button aria-pressed={!type} onClick={() => update({ type: "" })}>
               {t("全部", "All")}
             </button>
-            {kinds.map((kind) => (
-              <button
-                key={kind}
-                aria-pressed={type === kind}
-                onClick={() => update({ type: kind })}
-              >
-                {labels[kind][lang]} <span>{counts[kind]}</span>
-              </button>
-            ))}
+            {kinds
+              .filter(
+                (kind) =>
+                  !active ||
+                  kind === type ||
+                  counts[kind] > 0 ||
+                  active.items.some((i) => i.kind === kind),
+              )
+              .map((kind) => (
+                <button
+                  key={kind}
+                  aria-pressed={type === kind}
+                  onClick={() => update({ type: kind })}
+                >
+                  {lang === "en" && kind === "compare"
+                    ? "Compare"
+                    : labels[kind][lang]}{" "}
+                  <span>{counts[kind]}</span>
+                </button>
+              ))}
           </div>
           <div className="subject-selects">
             <label>
@@ -503,7 +596,17 @@ export default function AtlasPage({
               <select
                 aria-label={t("选择主题", "Choose topic")}
                 value={topic}
-                onChange={(event) => update({ topic: event.target.value })}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  const next = shelves.find((group) => group.id === value);
+                  update({
+                    topic: value,
+                    type:
+                      next && type && !next.items.some((i) => i.kind === type)
+                        ? ""
+                        : type,
+                  });
+                }}
               >
                 <option value="">{t("全部主题", "All topics")}</option>
                 <option value="all">{t("全部条目", "All entries")}</option>
@@ -548,7 +651,7 @@ export default function AtlasPage({
                   {chapter.topics.map(({ id }) => (
                     <TopicCard
                       key={id}
-                      group={directory.find((group) => group.id === id)}
+                      group={shelves.find((group) => group.id === id)}
                       lang={lang}
                       link={link(
                         directoryHash({ topic: id }, lang),

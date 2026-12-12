@@ -73,10 +73,16 @@ const paths = rootIds.flatMap((root) => [...routes([root])]);
 const structures = [...new Set(paths.map((path) => path.at(-1)))];
 const processIds = Object.keys(processCatalog);
 const studies = new Map(comparisonStudies.map((study) => [study.id, study]));
+const shared = {
+  bacterialDNA: "dna",
+  yeastChromatin: "chromatin",
+  paraMacroPores: "nuclearPores",
+  paraMicroPores: "nuclearPores",
+};
 const image = (id) =>
   rootIds.includes(id)
     ? `home/models/${id}.webp`
-    : `atlas/structures/${id}.webp`;
+    : `atlas/structures/${shared[id] ?? id}.webp`;
 assert.equal(rootIds.length, 10);
 assert.deepEqual(
   specimenGroups.flatMap((group) => group.ids).sort(),
@@ -330,5 +336,5 @@ assert.equal(searchProcess(translation, " "), translation);
 assert.equal(searchProcess(translation, "unknown-xyz"), null);
 
 console.log(
-  "Atlas directory PASS: 12 topics, 191 structures (273 paths, 181 detail previews), 90 processes (120 root pairs), 19 comparisons, bilingual links and filters.",
+  "Atlas directory PASS: 12 topics, 191 structures (273 paths, 181 detail views), 90 processes (120 root pairs), 19 comparisons, bilingual links and filters.",
 );

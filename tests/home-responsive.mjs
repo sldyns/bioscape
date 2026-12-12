@@ -17,6 +17,9 @@ const originals = new Set([
     .filter((file) => file.endsWith(".webp"))
     .map((file) => "home/models/" + file),
   ...chapters.map((chapter) => chapter.image),
+  "atlas/structures/bilayer.webp",
+  "atlas/structures/cytoplasm.webp",
+  "atlas/structures/nucleus.webp",
 ]);
 const generated = new Set();
 async function poster(path) {

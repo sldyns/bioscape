@@ -16,7 +16,7 @@ If Studio fails to load, close its error dialog to keep exploring the current sc
 
 ## A place to begin
 
-Explore 12 topics across four chapters, or start with a specimen or process. The bilingual atlas brings together 10 specimens, 191 structures (including the specimens), 90 processes and 19 side-by-side comparisons. Search by English or Chinese name.
+Explore 12 topics across four chapters, or start with a specimen or process. The atlas has 10 specimens, 51 core structures, 90 processes and 19 side-by-side comparisons. Switch specimens on a structure card or open Details to explore its parts. English and Chinese search covers all 191 model nodes, including internal structures.
 
 In *Nerves & muscles*, compare continuous conduction in an unmyelinated axon with saltatory conduction in a myelinated one. Then look at calcium signals and sliding filaments in skeletal muscle. Choose a suggested step to move between these four examples within the viewer.
 

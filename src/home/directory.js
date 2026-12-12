@@ -10,10 +10,10 @@ import {
 import { homeModels, homeProcesses } from "./catalog.js";
 import { nodeKeywords, processContexts } from "./search.js";
 import { exploreSceneHash } from "./routes.js";
-import { chapters } from "./topics.js";
-const topics = chapters.flatMap((chapter) => chapter.topics);
+import { structurePosterId } from "./heroImages.js";
+import { topics } from "./topics.js";
 
-export const kinds = ["structure", "process", "compare"];
+export const kinds = ["specimen", "structure", "process", "compare"];
 const specimens = new Map(homeModels.map((model) => [model.id, model]));
 const pathsByNode = new Map();
 function collect(path) {
@@ -25,7 +25,7 @@ function collect(path) {
 for (const root of specimens.keys()) collect([root]);
 
 export const structureImage = (id) =>
-  specimens.get(id)?.image || `atlas/structures/${id}.webp`;
+  specimens.get(id)?.image || `atlas/structures/${structurePosterId(id)}.webp`;
 function structure(id) {
   const title = nodeNames[id];
   const choices = pathsByNode.get(id).map((path) => ({
@@ -139,7 +139,13 @@ export function readFilters(hash) {
   return {
     topic: topic === "all" || topics.some((t) => t.id === topic) ? topic : "",
     root: specimens.has(root) ? root : "",
-    type: kinds.includes(type) ? type : "",
+    // Older homepage links used the structure filter for whole specimens.
+    type:
+      topic === "specimens" && type === "structure"
+        ? "specimen"
+        : kinds.includes(type)
+          ? type
+          : "",
     q: (search.get("q") || "").slice(0, 120),
   };
 }
@@ -151,6 +157,21 @@ export function directoryHash(filters, lang) {
   return "#/atlas" + (search.size ? "?" + search : "");
 }
 
+export function filterEntry(item, root, terms) {
+  if (!root && !terms.length) return item;
+  const choices = item.choices.filter(
+    (choice) =>
+      (!root ||
+        (item.paths
+          ? item.paths.some((path) => path[0] === root)
+          : choice.path[0] === root)) &&
+      matchesSearch(choice.index, terms),
+  );
+  if (!choices.length) return null;
+  return choices.length === item.choices.length ? item : { ...item, choices };
+}
+
+// The ungrouped index is retained for path-level coverage checks.
 export function filterDirectory({ q, root, type, topic }) {
   const counts = { structure: 0, process: 0, compare: 0 };
   const groups = [];
@@ -159,23 +180,10 @@ export function filterDirectory({ q, root, type, topic }) {
     if (topic && topic !== "all" && topic !== group.id) continue;
     const items = [];
     for (const item of group.items) {
-      const choices =
-        !root && !terms.length
-          ? item.choices
-          : item.choices.filter(
-              (choice) =>
-                (!root ||
-                  (item.paths
-                    ? item.paths.some((path) => path[0] === root)
-                    : choice.path[0] === root)) &&
-                matchesSearch(choice.index, terms),
-            );
-      if (!choices.length) continue;
+      const match = filterEntry(item, root, terms);
+      if (!match) continue;
       counts[item.kind]++;
-      if (!type || type === item.kind)
-        items.push(
-          choices.length === item.choices.length ? item : { ...item, choices },
-        );
+      if (!type || type === item.kind) items.push(match);
     }
     if (items.length) groups.push({ ...group, items });
   }

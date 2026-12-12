@@ -12,5 +12,8 @@
   ],
   "home/models/yeast.webp": [160, 224, 288, 384, 480, 640, 800, 1000],
   "atlas/structures/nucleosome.webp": [160, 224, 288, 384, 448],
-  "atlas/structures/mitochondria.webp": [160, 224, 288, 384, 448]
+  "atlas/structures/mitochondria.webp": [160, 224, 288, 384, 448],
+  "atlas/structures/bilayer.webp": [360, 448],
+  "atlas/structures/cytoplasm.webp": [360, 448],
+  "atlas/structures/nucleus.webp": [360, 448]
 }

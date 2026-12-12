@@ -1,5 +1,15 @@
 import widths from "./heroWidths.json" with { type: "json" };
 
+// Only byte-identical posters share a cache key. Keep specimen paths distinct.
+const sharedPosters = {
+  __proto__: null,
+  bacterialDNA: "dna",
+  yeastChromatin: "chromatin",
+  paraMacroPores: "nuclearPores",
+  paraMicroPores: "nuclearPores",
+};
+export const structurePosterId = (id) => sharedPosters[id] ?? id;
+
 // These posters use object-fit: contain. In these landscape slots the height,
 // not the entire width of the grid column, limits each square image.
 export const heroSizes =

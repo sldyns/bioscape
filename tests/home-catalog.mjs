@@ -13,6 +13,7 @@ try {
     stdin: {
       contents: `
         export * from './src/home/catalog.js';
+        export { chapters, coreStructureCount } from './src/home/chapters.js';
         export { cellTypes } from './src/catalog/cellTypes.js';
         export { children, getNode } from './src/hierarchy.js';
         export * from './src/navigation.js';
@@ -31,6 +32,7 @@ try {
   for (const input of Object.keys(result.metafile.inputs)) {
     assert.ok(!/node_modules\/three(?:\/|-)/.test(input), input);
     assert.ok(!/Process\.js$|\/Scene\w*\.[jt]sx?$/.test(input), input);
+    assert.ok(!/home\/(browse|directory|topics)\.js$/.test(input), input);
   }
   const {
     homeModels,
@@ -38,6 +40,8 @@ try {
     homeProcessCategories,
     featuredProcessIds,
     homepageMetrics,
+    chapters,
+    coreStructureCount,
     cellTypes,
     children,
     getNode,
@@ -58,7 +62,8 @@ try {
     cellTypes.map(({ id }) => id),
   );
   assert.equal(homepageMetrics.modelCount, cellTypes.length);
-  // Count reachable structures independently, including every root only once.
+  // Reachable nodes include specimens and details. Only primary structures
+  // count towards the homepage structure link.
   const reachable = new Set();
   const visit = (id) => {
     if (reachable.has(id)) return;
@@ -67,6 +72,15 @@ try {
   };
   cellTypes.forEach(({ id }) => visit(id));
   assert.equal(homepageMetrics.structureCount, reachable.size);
+  const topics = chapters.flatMap((chapter) => chapter.topics);
+  assert.deepEqual(
+    new Set(topics.find((topic) => topic.id === "specimens").main),
+    new Set(homeModels.map((model) => model.id)),
+  );
+  const primary = topics.flatMap((topic) => topic.main);
+  assert.equal(new Set(primary).size, primary.length);
+  for (const id of primary) assert.ok(reachable.has(id), id);
+  assert.equal(coreStructureCount, primary.length - homeModels.length);
   assert.equal(
     homepageMetrics.processCount,
     Object.keys(processCatalog).length,
@@ -136,7 +150,7 @@ try {
       4,
   );
   console.log(
-    `Homepage catalog PASS: ${homeModels.length} models, ${reachable.size} unique structures, ${homeProcesses.length} valid process routes and previews; no Three.js.`,
+    `Homepage catalog PASS: ${homeModels.length} specimens, ${coreStructureCount} core structures, ${homeProcesses.length} valid process routes and previews, ${reachable.size} reachable nodes. No Three.js.`,
   );
 } finally {
   await rm(temporary, { recursive: true, force: true });

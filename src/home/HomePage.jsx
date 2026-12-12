@@ -27,7 +27,7 @@ import {
   homeProcesses,
   featuredProcessIds,
 } from "./catalog.js";
-import { chapters } from "./topics.js";
+import { chapters, coreStructureCount } from "./chapters.js";
 import { chapterSizes, modelSizes } from "./heroImages.js";
 import HeroScene, { featured } from "./HeroScene.jsx";
 import ProcessCard from "./ProcessCard.jsx";
@@ -54,6 +54,11 @@ export default function HomePage({
     ["models", t("标本", "Specimens")],
     ["processes", t("生命过程", "Processes")],
     ["ways", t("探索工具", "Tools")],
+  ];
+  const metrics = [
+    ["specimen", t("标本", "Specimens"), homepageMetrics.modelCount],
+    ["structure", t("核心结构", "Core structures"), coreStructureCount],
+    ["process", t("生命过程", "Processes"), homepageMetrics.processCount],
   ];
   function browse(id) {
     setSection(id);
@@ -174,7 +179,7 @@ export default function HomePage({
         >
           <a {...atlasLink()}>{t("分类图鉴", "Atlas")}</a>
           <button onClick={() => browse("models")}>
-            {t("标本", "Models")}
+            {t("标本", "Specimens")}
           </button>
           <button onClick={() => browse("processes")}>
             {t("生命过程", "Processes")}
@@ -252,33 +257,14 @@ export default function HomePage({
                 className="home-metrics"
                 aria-label={t("图鉴内容", "Atlas contents")}
               >
-                <div>
-                  <dt>
-                    <a {...atlasLink("&topic=specimens&type=structure")}>
-                      {" "}
-                      {t("模型", "Models")}
-                    </a>
-                  </dt>
-                  <dd>{homepageMetrics.modelCount}</dd>
-                </div>
-                <div>
-                  <dt>
-                    <a {...atlasLink("&type=structure")}>
-                      {" "}
-                      {t("结构", "Structures")}
-                    </a>
-                  </dt>
-                  <dd>{homepageMetrics.structureCount}</dd>
-                </div>
-                <div>
-                  <dt>
-                    <a {...atlasLink("&type=process")}>
-                      {" "}
-                      {t("生命过程", "Processes")}
-                    </a>
-                  </dt>
-                  <dd>{homepageMetrics.processCount}</dd>
-                </div>
+                {metrics.map(([type, name, count]) => (
+                  <div key={type}>
+                    <dt>
+                      <a {...atlasLink("&type=" + type)}>{name}</a>
+                    </dt>
+                    <dd>{count}</dd>
+                  </div>
+                ))}
               </dl>
             </div>
             <HeroScene

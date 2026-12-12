@@ -315,7 +315,7 @@
   font-size: 13px;
   color: var(--muted);
   line-height: 1.5;
-  padding-block: 4px;
+  padding-block: 8px;
   overflow-wrap: anywhere;
   word-break: keep-all;
 }
@@ -523,5 +523,107 @@
     transform: translateY(-50%);
     right: 9px;
     width: 15px;
+  }
+}
+.subject-meta,
+.subject-more,
+.subject-parts header,
+.subject-parts a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.subject-meta {
+  min-width: 0;
+  align-items: flex-start;
+}
+.subject-more {
+  flex: none;
+  gap: 2px;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 8px 0;
+  line-height: 1.5;
+}
+.subject-more:hover,
+.subject-parts a:hover {
+  color: var(--accent);
+}
+.subject-parts {
+  width: min(420px, 92vw);
+  max-height: 78vh;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  color: var(--ink);
+  box-shadow: 0 16px 64px #10284825;
+  overscroll-behavior: contain;
+}
+.subject-parts::backdrop {
+  background: #101f343b;
+}
+.subject-parts > div {
+  padding: 4px 22px 12px;
+}
+.subject-parts header {
+  padding: 16px 0 12px;
+}
+.subject-parts header h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.subject-parts header button {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--canvas);
+}
+.subject-item .subject-parts a {
+  display: flex;
+  font-size: 15px;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  min-height: 48px;
+  padding: 8px 0;
+}
+.subject-parts small,
+.subject-parts a svg {
+  color: var(--muted);
+}
+@media (max-width: 1050px) {
+  .subject-controls {
+    flex-wrap: wrap;
+  }
+  .subject-selects {
+    flex: 1;
+    min-width: min(320px, 100%);
+  }
+  .subject-kinds {
+    gap: 12px;
+  }
+}
+@media (max-width: 700px) {
+  .subject-kinds {
+    gap: 4px;
+  }
+  .subject-kinds button {
+    min-width: 0;
+    font-size: 13px;
+  }
+  .subject-more {
+    min-height: 40px;
+  }
+  .subject-meta {
+    gap: 4px;
+  }
+}
+@media (max-width: 380px) {
+  .subject-kinds button {
+    font-size: 12px;
+  }
+  .subject-kinds button span,
+  .subject-more svg {
+    display: none;
   }
 }

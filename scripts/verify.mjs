@@ -24,6 +24,7 @@ try {
     "tests/startup-catalog.mjs",
     "tests/home-navigation.mjs",
     "tests/atlas-directory.mjs",
+    "tests/atlas-concepts.mjs",
     "tests/discovery-search.mjs",
     "tests/home-search.mjs",
     "tests/exploration-state.mjs",

@@ -11,21 +11,27 @@ const sharp = createRequire(import.meta.url)("sharp");
 const publicDir = fileURLToPath(new URL("../public/", import.meta.url));
 const target = publicDir + "home/responsive/";
 await mkdir(target, { recursive: true });
-const sources = new Set([
+const widthsForHome = [160, 224, 288, 384, 480, 640, 800, 1000];
+const sources = new Map([
   ...(await readdir(publicDir + "home/models"))
     .filter((file) => file.endsWith(".webp"))
     .sort()
-    .map((file) => "home/models/" + file),
-  ...chapters.map((chapter) => chapter.image),
+    .map((file) => ["home/models/" + file, widthsForHome]),
+  ...chapters.map((chapter) => [chapter.image, widthsForHome]),
+  // A two-column atlas at 2x needs about 360 px. Keep the full 448 px
+  // originals for larger slots without producing a whole pyramid per card.
+  ["atlas/structures/bilayer.webp", [360]],
+  ["atlas/structures/cytoplasm.webp", [360]],
+  ["atlas/structures/nucleus.webp", [360]],
 ]);
 const sizes = {};
-for (const source of sources) {
+for (const [source, candidates] of sources) {
   const original = sharp(publicDir + source);
   const { width, hasAlpha } = await original.metadata();
   const { size: originalBytes } = await stat(publicDir + source);
   if (!hasAlpha) throw new Error("Missing transparency in " + source);
   const widths = [];
-  for (const w of [160, 224, 288, 384, 480, 640, 800, 1000]) {
+  for (const w of candidates) {
     if (w >= width) break;
     // Always resample the full original. In particular, avoid WebP's decoder
     // downsampling, which loses the fine ridges in the membrane illustrations.
