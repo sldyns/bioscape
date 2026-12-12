@@ -164,8 +164,17 @@ export default function AtlasPage({
     const saved = history.state?.directory;
     if (!saved) return;
     setPaths(saved.paths || {});
-    document.getElementById(saved.focus)?.focus({ preventScroll: true });
-    window.scrollTo({ top: saved.top, behavior: "instant" });
+    const anchor = document.getElementById(saved.focus);
+    anchor?.focus({ preventScroll: true });
+    // A viewport change can move an entry to another row. Preserve its
+    // on-screen position, including when returning from a rotated phone.
+    const offset =
+      anchor && Number.isFinite(saved.offset)
+        ? window.scrollY +
+          anchor.getBoundingClientRect().top -
+          Math.min(saved.offset, window.innerHeight * 0.8)
+        : saved.top;
+    window.scrollTo({ top: offset, behavior: "instant" });
   }, [hash]);
   function link(href, focus, action) {
     return {
@@ -182,7 +191,16 @@ export default function AtlasPage({
           return;
         event.preventDefault();
         history.replaceState(
-          { directory: { paths, focus, top: window.scrollY } },
+          {
+            directory: {
+              paths,
+              focus,
+              top: window.scrollY,
+              offset: event.currentTarget.closest("main")
+                ? event.currentTarget.getBoundingClientRect().top
+                : null,
+            },
+          },
           "",
           location.href,
         );

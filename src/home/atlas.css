@@ -251,8 +251,9 @@
 }
 .subject-item {
   min-width: 0;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 250px;
+  /* The full card height depends on its title, path and breakpoint. Keep
+     those in layout so restoring a deep link never uses estimated rows. */
+  contain: layout style;
 }
 .subject-item a {
   display: block;
