@@ -31,6 +31,7 @@ import {
   structureImage,
 } from "./directory.js";
 import { chapters } from "./chapters.js";
+import { itemSizes } from "./heroImages.js";
 import {
   browseDirectory,
   choiceLabel,
@@ -71,8 +72,6 @@ const modelCoverSizes =
   "(max-width: 700px) min(25vw, 86px), clamp(138px, 14vw - 8px, 198px)";
 const structureCoverSizes =
   "(max-width: 700px) min(25vw, 115px), clamp(184px, 18.7vw - 10px, 264px)";
-const itemSizes =
-  "(max-width: 700px) 46vw, (max-width: 990px) 30vw, (max-width: 1160px) 22vw, min(17vw, 237px)";
 const modelSizes =
   "(max-width: 700px) 34vw, (max-width: 990px) 22vw, (max-width: 1160px) 16vw, min(12.6vw, 176px)";
 const compareSizes =

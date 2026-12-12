@@ -81,6 +81,24 @@ export const coreStructureCount = subjects.reduce(
   0,
 );
 
+// Only unfiltered structure grids have a predictable first row. Never infer
+// a poster from an untrusted query value, a search or a specimen selection.
+export function firstStructures(hash, width) {
+  const params = new URLSearchParams(hash.split("?")[1]);
+  if (
+    params.get("type") !== "structure" ||
+    params.get("q") ||
+    params.get("root")
+  )
+    return [];
+  const topic = params.get("topic");
+  const group = subjects.find(
+    (t) =>
+      t.id !== "specimens" && (!topic || topic === "all" || t.id === topic),
+  );
+  return group?.main.slice(0, width <= 700 ? 2 : 3) ?? [];
+}
+
 // One syllabus for the homepage, the atlas and its topic selector.
 function chapter(zh, en, image, members) {
   return {

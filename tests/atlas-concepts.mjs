@@ -8,7 +8,11 @@ import {
   searchStructures,
   shelves,
 } from "../src/home/browse.js";
-import { chapters, coreStructureCount } from "../src/home/chapters.js";
+import {
+  chapters,
+  coreStructureCount,
+  firstStructures,
+} from "../src/home/chapters.js";
 import { directory, itemLink, readFilters } from "../src/home/directory.js";
 
 const cards = (groups) => groups.flatMap((group) => group.items);
@@ -44,6 +48,28 @@ function results(filters) {
 }
 const all = cards(shelves);
 const subjects = chapters.flatMap((chapter) => chapter.topics);
+// A hint must always be consumed by a visible card, including when the
+// directory is opened directly or the order of the chapters changes.
+for (const topic of ["", "all", ...Object.keys(titles)]) {
+  const query = `#/atlas?type=structure&topic=${topic}&lang=zh`;
+  const grid = results({ topic, type: "structure" });
+  for (const width of [390, 700, 701, 944, 1280]) {
+    assert.deepEqual(
+      firstStructures(query, width),
+      grid.slice(0, width <= 700 ? 2 : 3).map((i) => i.choices[0].path.at(-1)),
+    );
+  }
+}
+for (const query of [
+  "type=structure&q=DNA",
+  "type=structure&root=plant",
+  "type=structure&topic=specimens",
+  "type=structure&topic=unknown",
+  "topic=energy",
+  "type=process",
+  "",
+])
+  assert.deepEqual(firstStructures("#/atlas?" + query, 944), []);
 assert.equal(coreStructureCount, counts.structure);
 assert.deepEqual(browseDirectory().counts, counts);
 assert.deepEqual(results({ topic: "all" }).map(key), all.map(key));

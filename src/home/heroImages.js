@@ -16,6 +16,8 @@ export const heroSizes =
   "(max-width: 680px) clamp(246px, 79vw - 67px, 376px), (max-width: 900px) 309px, clamp(359px, 38vw - 86px, 474px)";
 export const modelSizes =
   "(max-width: 680px) calc(45vw - 28px), (max-width: 1000px) calc(29.4vw - 16px), min(14.7vw - 20px, 185px)";
+export const itemSizes =
+  "(max-width: 700px) 46vw, (max-width: 990px) 30vw, (max-width: 1160px) 22vw, min(17vw, 237px)";
 
 export function chapterSizes(path) {
   // The animal cell is always the initial poster. Reuse its exact candidate

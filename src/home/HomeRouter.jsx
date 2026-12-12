@@ -6,6 +6,10 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { preload } from "react-dom";
+import { assetUrl } from "../assetUrl.js";
+import { firstStructures } from "./chapters.js";
+import { itemSizes, posterSrcSet } from "./heroImages.js";
 import HomePage from "./HomePage.jsx";
 import {
   isHomeHash,
@@ -23,7 +27,23 @@ import { nodeNames } from "../catalog/startupIndex.js";
 import { processCatalog } from "../processes/catalog";
 import { DEFAULT_COMPARISON_STATE } from "../compare/state.js";
 
-const AtlasPage = lazy(() => import("./AtlasPage.jsx"));
+const AtlasPage = lazy(() => {
+  const page = import("./AtlasPage.jsx");
+  // Let the first visible cards load alongside the directory. A return may
+  // restore a different specimen or scroll position, so leave it to the grid.
+  if (window.innerHeight >= 600 && !history.state?.directory) {
+    for (const id of firstStructures(location.hash, window.innerWidth)) {
+      const src = assetUrl(`atlas/structures/${id}.webp`);
+      preload(src, {
+        as: "image",
+        imageSrcSet: posterSrcSet(src),
+        imageSizes: itemSizes,
+        fetchPriority: "low",
+      });
+    }
+  }
+  return page;
+});
 const currentIndex = () => (isIndexHash(location.hash) ? location.hash : null);
 const App = lazy(() => {
   // The first explicit scene request can fetch the viewer alongside its
