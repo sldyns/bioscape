@@ -1,9 +1,9 @@
 .subject-page {
+  --gutter: clamp(14px, 1.7vw, 24px);
+  --column: calc((100% - 2 * var(--gutter)) / 3);
+  font-variant-numeric: tabular-nums;
   min-height: 100vh;
   padding-bottom: 90px;
-}
-.subject-page .home-wordmark {
-  color: var(--ink);
 }
 .subject-page :is(a, button, input, select) {
   scroll-margin-top: 84px;
@@ -30,13 +30,12 @@
 }
 .subject-heading,
 .subject-controls,
-.subject-selects,
 .subject-search,
 .subject-kinds,
 .subject-selects label,
 .subject-options,
-.subject-route,
 .subject-route a,
+.subject-thumb,
 .subject-results h2 a,
 .subject-all {
   display: flex;
@@ -45,31 +44,37 @@
 .subject-heading,
 .subject-controls {
   justify-content: space-between;
-  gap: 20px;
+  gap: var(--gutter);
 }
 .subject-heading {
   margin: clamp(34px, 4vw, 60px) 0 28px;
 }
 .subject-heading h1 {
   font: 600 clamp(36px, 3.65vw, 56px) / 1.16 var(--font-display);
-  letter-spacing: -0.045em;
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .subject-heading p {
-  margin-top: 11px;
+  margin-top: 8px;
   color: var(--muted);
   font-size: 16px;
   line-height: 1.55;
 }
 .subject-search {
   gap: 9px;
-  padding: 0 14px;
+  padding: 0 12px;
   color: var(--muted);
-  background: var(--canvas);
-  border-radius: 12px;
-  width: min(36%, 390px);
+  width: var(--column);
   flex-shrink: 0;
 }
-.subject-search:focus-within {
+.subject-search,
+.subject-selects label {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.subject-search:focus-within,
+.subject-page select:focus-visible {
   outline: 2px solid var(--accent);
 }
 .subject-search input {
@@ -80,7 +85,7 @@
   flex: 1;
   min-width: 0;
   color: var(--ink);
-  height: 46px;
+  height: 44px;
   font: inherit;
   font-size: 15px;
 }
@@ -92,10 +97,13 @@
   margin-right: -10px;
 }
 .subject-route {
-  gap: 12px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(8, auto);
+  gap: 10px;
+  align-items: center;
   line-height: 1.5;
-  margin: -6px 0 26px;
+  margin: -6px 0 18px;
+  text-wrap: balance;
 }
 .subject-route a,
 .subject-route strong {
@@ -107,11 +115,8 @@
   min-height: 40px;
   overflow-wrap: anywhere;
 }
-.subject-route strong {
-  margin-right: 8px;
-}
 .subject-route svg {
-  color: #9d9da2;
+  color: var(--muted);
 }
 .subject-route span {
   font-size: 12px;
@@ -130,34 +135,36 @@
 .subject-controls {
   border-bottom: 1px solid var(--line);
   margin-bottom: 27px;
-  padding-bottom: 18px;
 }
 .subject-kinds {
-  gap: 4px;
+  gap: clamp(14px, 2.2vw, 32px);
+  align-self: stretch;
 }
 .subject-kinds button {
   font-size: 15px;
   color: var(--muted);
-  padding: 10px 17px;
-  border-radius: 22px;
-  white-space: nowrap;
-  min-height: 40px;
+  padding: 0;
+  height: 100%;
+  min-height: 60px;
   min-width: 40px;
+  white-space: nowrap;
 }
 .subject-kinds button span {
   font-size: 0.85em;
-  margin-left: 4px;
-  font-variant-numeric: tabular-nums;
 }
 .subject-kinds button:hover {
-  background: var(--canvas);
+  color: var(--ink);
 }
 .subject-kinds button[aria-pressed="true"] {
-  background: var(--ink);
-  color: #fff;
+  color: var(--accent);
+  box-shadow: inset 0 -2px;
 }
 .subject-selects {
-  gap: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(145px, 0.8fr);
+  width: max-content;
+  min-width: var(--column);
+  gap: 10px;
 }
 .subject-selects label,
 .subject-options {
@@ -180,31 +187,27 @@
   font: inherit;
   color: inherit;
   cursor: pointer;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  overflow: hidden;
+  width: 100%;
+  min-width: 0;
 }
 .subject-selects select {
-  padding: 11px 26px 11px 30px;
+  field-sizing: content;
+  padding: 0 24px 0 27px;
   border-radius: 9px;
   font-size: 14px;
-  max-width: 215px;
-  min-width: 0;
+  text-overflow: ellipsis;
   min-height: 40px;
-  field-sizing: content;
 }
 .subject-selects select:hover {
   background: var(--canvas);
-}
-.subject-page select:focus-visible {
-  outline: 2px solid var(--accent);
 }
 .subject-shelves,
 .subject-items {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(14px, 1.7vw, 24px);
+  column-gap: var(--gutter);
 }
+.subject-page .home-wordmark,
 .subject-cover,
 .subject-item a,
 .subject-results h2 a {
@@ -212,8 +215,8 @@
 }
 .subject-cover,
 .subject-thumb {
-  background: var(--canvas);
-  border-radius: 22px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
   position: relative;
   overflow: hidden;
 }
@@ -231,12 +234,12 @@
 }
 .subject-cover > svg {
   position: absolute;
-  bottom: 36px;
-  right: 20px;
+  bottom: 35px;
+  right: 16px;
   color: var(--muted);
 }
 .subject-caption {
-  padding: 6px 40px 23px 24px;
+  padding: 8px 40px 20px 20px;
   color: var(--muted);
   font-size: 13px;
   line-height: 1.5;
@@ -244,7 +247,7 @@
 .subject-caption h3,
 .subject-results h2 {
   font: 600 clamp(19px, 1.55vw, 23px) / 1.25 var(--font-display);
-  letter-spacing: -0.026em;
+  letter-spacing: -0.02em;
   margin: 0 0 6px;
   color: var(--ink);
   text-wrap: balance;
@@ -266,30 +269,33 @@
 }
 .subject-items {
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  row-gap: 30px;
+  /* Contain the grid, not its subgrids. Real row heights keep deep links
+     stable while paths and titles of different lengths share a baseline. */
+  contain: layout style;
 }
 .subject-item {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 2;
   min-width: 0;
-  /* The full card height depends on its title, path and breakpoint. Keep
-     those in layout so restoring a deep link never uses estimated rows. */
-  contain: layout style;
+  padding-bottom: 24px;
 }
 .subject-item a {
   display: block;
-  border-radius: 16px;
+  border-radius: 14px;
 }
 .subject-thumb {
-  display: flex;
   aspect-ratio: 1.35;
-  border-radius: 16px;
-  align-items: center;
   justify-content: center;
 }
 .subject-thumb svg {
   position: absolute;
   left: 10px;
   top: 10px;
-  color: #66666b;
+  color: var(--muted);
+}
+.subject-thumb.is-process {
+  background: var(--canvas);
 }
 .subject-thumb.is-process img {
   padding: 6px;
@@ -301,16 +307,15 @@
 .subject-item h3 {
   font: 600 16px/1.4 var(--font-display);
   letter-spacing: -0.015em;
-  padding: 12px 4px 0;
+  padding-top: 11px;
   overflow-wrap: anywhere;
 }
 .subject-item p,
 .subject-options {
   font-size: 13px;
   color: var(--muted);
-  margin: 0;
   line-height: 1.5;
-  padding: 6px 4px;
+  padding-block: 4px;
   overflow-wrap: anywhere;
   word-break: keep-all;
 }
@@ -327,7 +332,6 @@
 .subject-options select {
   position: absolute;
   inset: 0;
-  width: 100%;
   height: 100%;
   opacity: 0;
   font-size: 16px;
@@ -343,10 +347,6 @@
   pointer-events: none;
 }
 @media (hover: hover) {
-  .subject-item a:hover img,
-  .subject-cover:hover img {
-    transform: scale(1.05);
-  }
   .subject-item a:hover,
   .subject-back:hover,
   .subject-results h2 a:hover,
@@ -354,171 +354,6 @@
     color: var(--accent);
   }
 }
-@media (max-width: 1160px) {
-  .subject-items {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  .subject-kinds button {
-    padding: 10px 12px;
-  }
-  .subject-selects {
-    gap: 6px;
-  }
-  .subject-selects select {
-    max-width: 172px;
-  }
-}
-@media (max-width: 990px) {
-  .subject-controls {
-    align-items: start;
-    flex-direction: column;
-    gap: 8px;
-    padding-bottom: 8px;
-  }
-  .subject-items {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .subject-selects select {
-    max-width: 290px;
-  }
-  .subject-heading {
-    gap: 12px;
-  }
-  .subject-route {
-    gap: 7px;
-  }
-  .subject-page.is-english .subject-heading {
-    align-items: start;
-    flex-direction: column;
-  }
-  .subject-page.is-english .subject-search {
-    width: min(100%, 420px);
-  }
-}
-@media (max-width: 700px) {
-  .subject-page {
-    padding-bottom: 55px;
-  }
-  .subject-back {
-    font-size: 13px;
-    gap: 4px;
-  }
-  .subject-heading {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 18px;
-    margin: 29px 0 17px;
-  }
-  .subject-heading h1 {
-    font-size: 34px;
-  }
-  .subject-heading p {
-    font-size: 14px;
-    margin-top: 7px;
-  }
-  .subject-page .subject-search,
-  .subject-page.is-english .subject-search {
-    width: 100%;
-  }
-  .subject-search input {
-    height: 43px;
-    font-size: 16px;
-  }
-  .subject-search input::placeholder {
-    font-size: 14px;
-  }
-  .subject-route {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin: 0 0 18px;
-    gap: 5px 12px;
-  }
-  .subject-route svg {
-    display: none;
-  }
-  .subject-route strong {
-    grid-column: 1/-1;
-  }
-  .subject-route a {
-    font-size: 13px;
-  }
-  .subject-controls {
-    margin-bottom: 18px;
-  }
-  .subject-kinds,
-  .subject-selects {
-    width: 100%;
-    justify-content: space-between;
-    gap: 0;
-  }
-  .subject-kinds button {
-    padding: 9px 10px;
-    font-size: 14px;
-  }
-  .subject-kinds button span {
-    margin: 0;
-  }
-  .subject-page.is-english .subject-kinds button {
-    font-size: 13px;
-    padding: 10px 6px;
-  }
-  .subject-page.is-english .subject-kinds button span {
-    display: none;
-  }
-  .subject-selects {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-  .subject-selects label {
-    border-radius: 10px;
-    box-shadow: inset 0 0 0 1px var(--line);
-  }
-  .subject-selects select {
-    font-size: 13px;
-    width: 100%;
-    max-width: none;
-  }
-  .subject-cover,
-  .subject-thumb {
-    border-radius: 14px;
-  }
-  .subject-items {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px 12px;
-  }
-  .subject-item h3 {
-    padding-top: 9px;
-    font-size: 15px;
-  }
-  .subject-results h2 {
-    margin: 24px 0 12px;
-  }
-  .subject-options {
-    min-height: 42px;
-  }
-  .subject-thumb svg {
-    left: 7px;
-    top: 7px;
-    width: 13px;
-  }
-}
-@media (max-width: 425px) {
-  .subject-kinds button {
-    padding: 9px 7px;
-    font-size: 13px;
-  }
-}
-@media (max-width: 365px) {
-  .subject-kinds button span {
-    display: none;
-  }
-  .subject-page.is-english .subject-kinds button {
-    font-size: 12px;
-    padding: 10px 4px;
-  }
-}
-
 .subject-image img:not([src]),
 .subject-thumb img:not([src]) {
   visibility: hidden;
@@ -543,7 +378,16 @@
 .subject-chapter:first-of-type h2 {
   margin-top: 0;
 }
-@media (min-width: 701px) and (max-width: 990px) {
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .subject-item a:hover img,
+  .subject-cover:hover img {
+    transform: scale(1.04);
+  }
+}
+@media (max-width: 1160px) {
+  .subject-items {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
   .subject-caption {
     padding: 8px 14px 20px;
   }
@@ -551,7 +395,101 @@
     display: none;
   }
 }
+@media (max-width: 990px) {
+  .subject-items {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .subject-route {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 12px;
+  }
+  .subject-route strong {
+    grid-column: 1/-1;
+  }
+  .subject-route svg {
+    display: none;
+  }
+  .subject-kinds button,
+  .subject-selects select {
+    font-size: 13px;
+  }
+}
 @media (max-width: 700px) {
+  .subject-page {
+    --column: 100%;
+    --gutter: 12px;
+    padding-bottom: 55px;
+  }
+  .subject-back {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .subject-heading,
+  .subject-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .subject-heading {
+    gap: 18px;
+    margin: 29px 0 12px;
+  }
+  .subject-heading h1 {
+    font-size: 34px;
+  }
+  .subject-heading p,
+  .subject-search input::placeholder {
+    font-size: 14px;
+  }
+  .subject-search input {
+    height: 42px;
+    font-size: 16px;
+  }
+  .subject-route {
+    margin: 18px 0 12px;
+  }
+  .subject-route a {
+    font-size: 13px;
+  }
+  .subject-controls {
+    margin-bottom: 18px;
+    border: 0;
+  }
+  .subject-kinds {
+    justify-content: space-between;
+    gap: 0;
+  }
+  .subject-kinds button {
+    min-height: 42px;
+  }
+  .is-english .subject-kinds button span {
+    display: none;
+  }
+  .subject-selects {
+    width: 100%;
+    gap: var(--gutter);
+  }
+  .subject-selects,
+  .subject-items {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .subject-item {
+    padding-bottom: 16px;
+  }
+  .subject-item h3 {
+    padding-top: 9px;
+    font-size: 15px;
+  }
+  .subject-results h2 {
+    margin: 12px 0;
+  }
+  .subject-options {
+    min-height: 42px;
+  }
+  .subject-thumb svg {
+    left: 7px;
+    top: 7px;
+    width: 13px;
+  }
   .subject-chapter h2 {
     margin: 30px 0 12px;
     font-size: 21px;

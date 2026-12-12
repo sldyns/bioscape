@@ -77,16 +77,11 @@
   border-color: #b6c6d8;
   box-shadow: 0 3px 15px #29374608;
 }
-.process-directory-number {
-  font-size: 23px;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-  align-self: flex-start;
-}
 .process-directory-card-copy {
   flex: 1;
   min-width: 0;
   padding: 17px 18px 20px;
+  overflow-wrap: anywhere;
 }
 .process-directory-card-copy strong {
   display: flex;
@@ -98,7 +93,6 @@
   color: var(--ink);
 }
 .process-directory-card-copy > span {
-  display: block;
   margin-top: 9px;
   font-size: 12px;
   line-height: 1.8;
@@ -187,10 +181,6 @@
   white-space: normal;
   overflow-wrap: anywhere;
   line-height: 1.5;
-}
-.process-directory-card > svg {
-  flex-shrink: 0;
-  color: #939ba5;
 }
 .process-empty-link {
   display: flex;
@@ -323,11 +313,9 @@
   pointer-events: none;
 }
 .process-view-tools {
-  position: absolute;
-  bottom: 16px;
-  right: 16px;
   display: flex;
-  flex-direction: column;
+  flex-shrink: 0;
+  margin-left: auto;
   gap: 6px;
 }
 .process-view-tools .icon-button {
@@ -385,6 +373,11 @@
   gap: 6px;
   min-height: 32px;
 }
+.process-reading-controls button {
+  font-size: 12px;
+  padding-inline: 2px;
+  min-width: 32px;
+}
 .process-reading-controls select {
   border: 0;
   border-radius: 5px;
@@ -420,7 +413,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 16px;
   margin-top: 13px;
 }
 .process-step-controls button {
@@ -430,7 +423,7 @@
   min-height: 30px;
   padding: 3px 0;
   color: #74747e;
-  font-size: 11px;
+  font-size: 12px;
 }
 .process-explanation {
   border-left: 1px solid var(--line);
@@ -582,18 +575,11 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
-  .process-directory-card {
-    padding: 0;
-    gap: 0;
-  }
   .process-directory-card-copy {
     padding: 13px 12px 16px;
   }
-  .process-directory-number {
-    font-size: 20px;
-  }
   .process-directory-card-copy strong {
-    font-size: 14px;
+    font-size: clamp(13px, 4vw, 14px);
   }
   .process-catalog-back {
     margin-bottom: 10px;
@@ -604,12 +590,7 @@
     right: 16px;
   }
   .process-reading-controls {
-    padding-left: 48px;
-  }
-  .process-view-tools {
-    top: 12px;
-    bottom: auto;
-    flex-direction: row;
+    padding-left: clamp(0px, 100% - 284px, 48px);
   }
   .experience-switch button {
     min-height: 34px;
@@ -662,6 +643,14 @@
   }
   .process-stage-description {
     margin-top: 15px;
+  }
+}
+@media (max-width: 374px) {
+  .process-directory-filter select {
+    flex: auto;
+  }
+  .process-directory-card-copy svg {
+    display: none;
   }
 }
 /* Shorter screens keep the reading panel below the stage. */
@@ -725,11 +714,6 @@
   .process-transport {
     padding: 8px 16px;
   }
-  .process-view-tools {
-    right: 10px;
-    bottom: 8px;
-    flex-direction: row;
-  }
   .process-step-controls {
     display: none;
   }
@@ -780,12 +764,6 @@
   order: 3;
   padding-top: 3px;
   gap: 6px 14px;
-}
-.process-scene-toolbar .process-view-tools {
-  position: static;
-  flex-direction: row;
-  margin-left: auto;
-  flex-shrink: 0;
 }
 .process-scene-toolbar .icon-button {
   width: 30px;
@@ -942,6 +920,7 @@
 }
 .process-step-controls .study-action {
   margin-right: auto;
+  padding-inline: 10px;
   color: var(--accent);
 }
 @media (max-width: 620px) {
@@ -957,7 +936,6 @@
   }
   .process-step-controls {
     flex-wrap: wrap;
-    gap: 5px;
   }
 }
 @media (max-width: 600px) {

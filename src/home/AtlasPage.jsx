@@ -124,10 +124,10 @@ function TopicCard({ group, lang, link }) {
                   ? ["结构", "过程", "对比"][i]
                   : ["structure", "process", "comparison"][i] +
                     (n > 1 ? (i === 1 ? "es" : "s") : "");
-              return n + " " + noun;
+              return n + "\u00a0" + noun;
             })
             .filter(Boolean)
-            .join(" · ")}
+            .join("\u00a0· ")}
         </div>
       </div>
       <ChevronRight size={18} aria-hidden="true" />

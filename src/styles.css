@@ -282,6 +282,7 @@ svg {
 }
 .language {
   display: flex;
+  align-items: center;
   gap: 7px;
   font-size: 11px;
   color: #7f7f86;
