@@ -19,7 +19,7 @@ const changed = {
 const movedLabels = {
   bacterialDivision: [2, 3, 5, 7, 8],
   chromatinAccess: [1, 2, 3],
-  tad: [2, 3, 4], // Positions checked against the analytic DNA path below.
+  tad: [0, 2, 3, 4], // Positions checked against the analytic DNA path below.
   dnaRepair: [],
   osmoticBalance: [0],
 };

@@ -2,30 +2,31 @@ import assert from "node:assert/strict";
 import { Box3, Euler, Matrix4, Quaternion, Sphere, Vector3 } from "three";
 import { processCacheSnapshot } from "./process-cache-snapshot.mjs";
 
-export const TAD_JOIN_RADIUS = 0.075;
+export const TAD_JOIN_RADIUS = 0.1;
 
 export function createTadArcReference(userData) {
   const { leftGenomicAnchor: left, rightGenomicAnchor: right } = userData;
   const length = 12,
-    d = 0.15,
-    a = TAD_JOIN_RADIUS;
-  const half = (length * (right - left)) / 2;
-  assert(left >= 0 && right <= 1 && half >= (Math.PI * d) / 2);
-
-  // Solve for the turn angle, independently of the production radius search.
-  // half = R * theta and d = R * sin(theta). On the major-arc branch
-  // d * theta - half * sin(theta) is strictly increasing.
-  let lo = Math.PI / 2,
-    hi = Math.PI;
-  for (let i = 0; i < 54; i++) {
-    const t = (lo + hi) / 2;
-    if (d * t < half * Math.sin(t)) lo = t;
-    else hi = t;
-  }
-  const theta = (lo + hi) / 2;
+    a = TAD_JOIN_RADIUS,
+    d = 0.2,
+    contactAngle = Math.asin((d - 0.15) / a),
+    offset = a * contactAngle,
+    floor = -0.9 - a + Math.sqrt(a * a - (d - 0.15) ** 2);
+  const half = (length * (right - left)) / 2 + offset;
+  assert(left >= 0 && right <= 1 && half > d);
+  // Newton iteration from the long-arc end, independent of bisection.
+  let theta = Math.PI;
+  for (let i = 0; i < 14; i++)
+    theta -=
+      (d * theta - half * Math.sin(theta)) / (d - half * Math.cos(theta));
   const radius = half / theta;
+  assert(
+    theta > 0 &&
+      theta < Math.PI &&
+      Math.abs(radius * Math.sin(theta) - d) < 1e-12,
+  );
   const r = radius - a,
-    centerY = -0.9 + a - radius * Math.cos(theta);
+    centerY = floor + a - radius * Math.cos(theta);
   const middle = (left + right) / 2;
   function sample(s, out) {
     // Signed distance from the top of the loop. Extend both straight arms
@@ -33,16 +34,23 @@ export function createTadArcReference(userData) {
     const arc = length * (s - middle);
     if (Math.abs(arc) <= r * theta)
       return out.set(r * Math.sin(arc / r), centerY + r * Math.cos(arc / r), 0);
-    if (s <= left) return out.set(-d + length * (s - left), -0.9, 0);
-    if (s >= right) return out.set(d + length * (s - right), -0.9, 0);
+    if (Math.abs(arc) >= half)
+      return out.set(Math.sign(arc) * (d + Math.abs(arc) - half), floor, 0);
     const angle = (half - Math.abs(arc)) / a;
     return out.set(
       Math.sign(arc) * (d - a * Math.sin(angle)),
-      -0.9 + a * (1 - Math.cos(angle)),
+      floor + a * (1 - Math.cos(angle)),
       0,
     );
   }
 
+  for (const [s, x] of [
+    [left, -0.15],
+    [right, 0.15],
+  ])
+    assert(
+      sample(s, new Vector3()).distanceTo(new Vector3(x, -0.9, 0)) < 1e-12,
+    );
   const prev = new Vector3(),
     next = new Vector3();
   function rail(s, out, side) {

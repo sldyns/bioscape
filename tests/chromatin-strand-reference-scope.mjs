@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { Vector3 } from "three";
+import { Line3, Ray, Vector3 } from "three";
 import access from "../src/processes/modules/chromatin/chromatinAccessProcess.js";
 import tad from "../src/processes/modules/chromatin/tadProcess.js";
 import oldAccess from "./fixtures/process-cache-a-reference-ae697be/src/processes/modules/chromatin/chromatinAccessProcess.js";
@@ -42,6 +42,41 @@ function checkTransition(objects, seek) {
   rungs.forEach(({ quaternion }, i) => {
     assert(quaternion.angleTo(rotations[i]) < Math.PI / 2, `rung ${i} flipped`);
   });
+}
+
+// At the inside of a bend the closest point on the opposite strand can
+// be several rings away. Compare entire finite chords, not matched indices.
+function checkTadClearance(objects) {
+  const [a, b] = objects.slice(0, 2).map(({ geometry }) => {
+    const p = geometry.attributes.position;
+    return Array.from({ length: p.count / 8 }, (_, i) =>
+      new Vector3()
+        .fromBufferAttribute(p, i * 8)
+        .lerp(new Vector3().fromBufferAttribute(p, i * 8 + 4), 0.5),
+    );
+  });
+  const ray = new Ray(),
+    nearest = new Vector3(),
+    segment = new Line3();
+  const diameter = 0.05;
+  for (let i = 1; i < a.length; i++) {
+    const length = a[i].distanceTo(a[i - 1]);
+    ray.origin.copy(a[i - 1]);
+    ray.direction.subVectors(a[i], a[i - 1]).normalize();
+    for (let j = 1; j < b.length; j++) {
+      const reach = length + diameter + b[j - 1].distanceTo(b[j]);
+      if (a[i - 1].distanceToSquared(b[j - 1]) > reach * reach) continue;
+      let d2 = ray.distanceSqToSegment(b[j - 1], b[j], nearest);
+      if (nearest.distanceToSquared(ray.origin) > length * length) {
+        segment.set(b[j - 1], b[j]).closestPointToPoint(a[i], true, nearest);
+        d2 = nearest.distanceToSquared(a[i]);
+      }
+      assert(
+        d2 > diameter * diameter,
+        "TAD strand collision at " + i + "/" + j,
+      );
+    }
+  }
 }
 
 // Exercise the new geometric comparison itself. A normal, contour, winding,
@@ -87,6 +122,11 @@ for (const [id, definition, historical] of [
       disturb(objects[i].material, "opacity");
     }
     if (id === "tad") {
+      for (const t of [0, 0.532, 0.58, 0.828, 1, 0.41]) {
+        seek(t);
+        checkTadClearance(objects);
+        if (t === 0.58) disturb(model.labels[0].position, 1);
+      }
       disturb(model.group.userData, "contactDistance");
       disturb(model.labels[4].position, 1);
       disturb(objects[2].children[1].instanceMatrix.array, 28);
@@ -124,7 +164,7 @@ for (const [id, definition, historical] of [
     disposeCacheModel(reference);
   }
 }
-assert.equal(rejected, 48);
+assert.equal(rejected, 49);
 console.log(
   "Chromatin and TAD reference scope passed. Rejected",
   rejected,

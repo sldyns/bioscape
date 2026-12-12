@@ -148,36 +148,36 @@ function create() {
   // Genomic coordinates remain fixed while their spatial positions change.
   let left = 0.48,
     right = 0.52;
-  // One material coordinate s carries 12 scene units of DNA at every time.
-  // The circular major arc has fixed mouth spacing; solve its radius from
-  // the genomic length assigned to the loop. The straight arms shorten by
-  // exactly the material admitted through the two cohesin contact points.
+  // Begin each shoulder on the straight linker, before the genomic anchor.
+  // After 30 degrees it reaches (±0.15, -0.9). A 0.1 radius leaves clearance
+  // for both 0.025 tubes even when a 0.06 strand offset falls inside the turn.
   const contourLength = 12,
-    halfMouth = 0.15,
-    shoulder = 0.075;
-  let loopRadius = 0.15,
-    halfTurn,
-    height;
+    halfMouth = 0.2,
+    shoulder = 0.1,
+    lead = (shoulder * Math.PI) / 6,
+    base = -0.9 - shoulder * (1 - Math.cos(Math.PI / 6));
+  let loopRadius, halfTurn, height;
   function updateLoop() {
-    const length = contourLength * (right - left);
-    let lo = halfMouth,
-      hi = length / Math.PI + halfMouth;
+    // Solve sin(theta)/theta = halfMouth/length on (0, pi). A small
+    // starting loop can pass a semicircle without switching arc branches.
+    const length = (contourLength * (right - left)) / 2 + lead;
+    let lo = 0,
+      hi = Math.PI;
     for (let i = 0; i < 48; i++) {
-      const r = (lo + hi) / 2;
-      const arc = r * (2 * Math.PI - 2 * Math.asin(halfMouth / r));
-      if (arc < length) lo = r;
-      else hi = r;
+      const t = (lo + hi) / 2;
+      if (length * Math.sin(t) > halfMouth * t) lo = t;
+      else hi = t;
     }
-    loopRadius = (lo + hi) / 2;
-    halfTurn = Math.PI - Math.asin(halfMouth / loopRadius);
-    height = Math.sqrt(loopRadius * loopRadius - halfMouth * halfMouth);
+    halfTurn = (lo + hi) / 2;
+    loopRadius = length / halfTurn;
+    height = -loopRadius * Math.cos(halfTurn);
   }
   // The arms join the loop tangentially. Two shoulder arcs take exactly
   // the length removed from the large arc: 2*a*theta + 2*(R-a)*theta.
-  // The aperture, loop apex and genomic coordinates remain fixed.
+  // Both shoulders borrow their lead from the arms, keeping total length 12.
   const sample = (s, out) => {
     const sign = s < (left + right) / 2 ? -1 : 1;
-    const distance = (sign < 0 ? s - left : right - s) * contourLength;
+    const distance = (sign < 0 ? s - left : right - s) * contourLength + lead;
     const turn = shoulder * halfTurn;
     const r = loopRadius - shoulder;
     const angle =
@@ -194,7 +194,7 @@ function create() {
         : r * sin;
     const y =
       distance < turn ? shoulder * (1 - cos) : shoulder + height + r * cos;
-    return out.set(sign * x, -0.9 + y, 0);
+    return out.set(sign * x, base + y, 0);
   };
   // At the changes of curvature use the bisector of the two displayed
   // chords. The in-plane normal is (ty, -tx, 0), the binormal always -Z.
@@ -313,7 +313,7 @@ function create() {
     labels[4].position[0] = (a.x + b.x) / 2;
     labels[4].position[1] = (a.y + b.y) / 2;
     labels[4].position[2] = (a.z + b.z) / 2;
-    labels[0].position[1] = Math.max(0.3, -0.9 + 2 * loopRadius) + 0.65;
+    labels[0].position[1] = Math.max(0.3, base + height + loopRadius) + 0.65;
     labels[1].text = depleted
       ? B(
           "黏连蛋白耗竭 · 无持续环挤出",

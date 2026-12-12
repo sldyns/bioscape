@@ -26,7 +26,10 @@ export function tadArcChecks(model, reference, context, subtree, siteSnapshot) {
     reference.group.userData,
     context,
   );
+  const apex = at((data.leftGenomicAnchor + data.rightGenomicAnchor) / 2);
+  apex.y = Math.max(0.3, apex.y) + 0.65;
   for (const [i, position] of [
+    [0, apex],
     [2, at(0.23)],
     [3, at(0.77)],
     [4, midpoint],
